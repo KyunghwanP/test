@@ -1707,6 +1707,23 @@ const adminDone = (p, word) => p.waitForFunction(w => { const a = document.getEl
   check('활동 목록 — 처음 올라온 것은 꼬리표 없음(「추가」 는 당분간 감춤), 바뀐 것 「수정」, 날짜 없는 옛 기록도 없음',
     (await tagOf(mathId)) === '' && (await tagOf(rbId)) === '수정' && (await tagOf(flex.id)) === '' && !(await p.$('.fresh.new')), [await tagOf(mathId), await tagOf(rbId), await tagOf(flex.id)]);
   check('— 8일 전에 바뀌었어도 아직 안 봤으면 「수정」', (await tagOf(off.id)) === '수정');
+  // 올린 날 · 고친 날 + 최근 순(선생님 2026-11-30 「언제 올라왔는지 언제 수정됐는지 · 정렬도 최종 수정 혹은 입력 기준」)
+  {
+    const order = await p.$$eval('#acts .act', bs => bs.map(b => b.dataset.id));
+    const at = id => { const a = m.activities.find(x => x.id === id); return Date.parse(a.upd || a.since || '') || 0; };
+    check('최근 순(기본) — 마지막으로 올리거나 고친 때가 늦은 것부터, 날짜 없는 옛 기록은 맨 뒤',
+      order.every((id, i) => i === 0 || at(order[i - 1]) >= at(id)) && order.at(-1) === flex.id && !(await p.$('#acts .acts-grp')), order.map(at));
+    const offWhen = await txt(p, `#acts .act[data-id="${off.id}"] .when`);
+    check('— 줄마다 「올림 날짜」, 바뀐 것은 「수정 날짜」 도', /^올림 \d+\/\d+ \d\d:\d\d · 수정 \d+\/\d+ \d\d:\d\d$/.test(offWhen), offWhen);
+    check('— 처음 올라온 뒤 안 바뀐 것은 「올림」 만, 날짜 없는 옛 기록은 날짜 줄 없음',
+      /^올림 [^·]+$/.test(await txt(p, `#acts .act[data-id="${mathId}"] .when`)) && !(await p.$(`#acts .act[data-id="${flex.id}"] .when`)));
+    check('— 묶음 머리가 없으니 영역 칩을 줄마다', !!(await p.$(`#acts .act[data-id="${mathId}"] small .tag`)));
+    await p.click('#actSort [data-s="area"]');
+    check('「영역 순」 — 예전처럼 영역 묶음 머리, 줄의 영역 칩은 없음',
+      !!(await p.$('#acts .acts-grp')) && !(await p.$('#acts .act small .tag')) && (await p.$$('#acts .act')).length === order.length);
+    await p.click('#actSort [data-s=""]');
+    check('「최근 순」 으로 돌아온다', !(await p.$('#acts .acts-grp')) && (await p.$$eval('#acts .act', bs => bs.map(b => b.dataset.id))).join() === order.join());
+  }
   await shot(p, '.p-acts', '5-fresh-tags');
   await p.click('#freshTg');
   const ids = await p.$$eval('#acts .act', bs => bs.map(b => b.dataset.id));

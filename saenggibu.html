@@ -364,6 +364,16 @@
   .act .t{flex:1;min-width:0;font-size:15px;font-weight:700;line-height:1.4;}
   .act .t small{display:block;font-size:13px;font-weight:600;color:var(--ink-soft);margin-top:2px;}
   .act .n{font-family:'IBM Plex Mono',monospace;font-size:13.5px;font-weight:700;color:var(--ink-soft);}
+  /* 올린 날 · 고친 날(선생님 2026-11-30) — 최근 순일 때는 영역 묶음 머리가 없어서 영역 칩을 줄마다 */
+  .act .t .when{display:block;font-size:12.5px;font-weight:600;color:var(--ink-soft);margin-top:2px;font-variant-numeric:tabular-nums;}
+  .act .t .when b{font-weight:800;color:var(--mon);}
+  .act .t small .tag{font-size:11.5px;padding:0 7px;margin-right:5px;}
+  .acts-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;}
+  .acts-tools .fresh-tg{margin-top:0;}
+  .acts-sort{display:inline-flex;border:1px solid var(--rule);border-radius:8px;overflow:hidden;}
+  .acts-sort button{border:none;background:var(--paper);padding:3px 10px;font:inherit;font-size:13px;font-weight:700;color:var(--ink-soft);cursor:pointer;}
+  .acts-sort button+button{border-left:1px solid var(--rule);}
+  .acts-sort button.on{background:var(--ink);color:var(--paper);}
   .bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:16px 0 10px;}
   .counts{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px;}
   .chip{font-size:14px;font-weight:700;background:var(--paper);border:1px solid var(--rule);border-radius:999px;
@@ -2515,6 +2525,14 @@ const freshOf = a => { const f = sgbFresh(a, SEEN); return f === 'new' && !SGB_F
 const freshHtml = a => { const f = freshOf(a);
   return f ? `<span class="fresh ${f}" title="${f === 'new' ? '새로 추가됨' : '내용이 바뀜'} · ${fmtAt(a.upd)}">${f === 'new' ? '추가' : '수정'}</span>` : ''; };
 const fmtAt = iso => { try { const d = new Date(iso); return `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`; } catch (e) { return ''; } };
+// 활동의 날짜(선생님 2026-11-30 「언제 올라왔는지 언제 수정됐는지」) — since = 처음 올린 때, upd = 마지막으로 내용이 바뀐 때
+// (sgbStamp: 같은 파일을 다시 올려도 내용이 같으면 upd 는 그대로). 날짜 없는 옛 기록은 표시 없이 목록 맨 뒤로.
+const actAt = a => Date.parse(a?.upd || a?.since || '') || 0;
+const whenHtml = a => {
+  const s = a?.since ? `올림 ${fmtAt(a.since)}` : '';
+  const u = a?.upd && a.upd !== a.since ? `<b>수정 ${fmtAt(a.upd)}</b>` : '';
+  return s || u ? `<span class="when">${[s, u].filter(Boolean).join(' · ')}</span>` : '';
+};
 
 // ── 읽기 ──
 async function loadMeta(){
@@ -3000,34 +3018,45 @@ function drSplitWire(){
 }
 
 // ── 활동별: 활동 목록 | 활동 ──
+// 차례: 「최근 순」(기본 — 마지막으로 올리거나 고친 때가 늦은 것부터) · 「영역 순」(자율·진로… 묶음, 예전 차례). st.asort 에 기억
+const byArea = (x, y) => groupRank(x) - groupRank(y) || (x.pos ?? 0) - (y.pos ?? 0);
+function actSorted(){
+  const acts = [...(META?.activities || [])];
+  return st.asort === 'area' ? acts.sort(byArea) : acts.sort((x, y) => actAt(y) - actAt(x) || byArea(x, y));
+}
 function actListHtml(){
-  const acts = [...(META.activities || [])].sort((x, y) => groupRank(x) - groupRank(y) || (x.pos ?? 0) - (y.pos ?? 0));
+  const area = st.asort === 'area';
   const q = (st.q || '').trim();
-  const shown = acts.filter(a => (!q || (a.title + a.dept + a.sheet).includes(q)) && (!st.fresh || freshOf(a)));
+  const shown = actSorted().filter(a => (!q || (a.title + a.dept + a.sheet).includes(q)) && (!st.fresh || freshOf(a)));
   let last = null, html = '';
   for (const x of shown){
     const k = groupKey(x);
-    if (k !== last){ html += `<div class="acts-grp">${tagHtml(x.tags)}</div>`; last = k; }
+    if (area && k !== last){ html += `<div class="acts-grp">${tagHtml(x.tags)}</div>`; last = k; }
     html += `<button type="button" class="act${x.id === st.act ? ' on' : ''}" data-id="${x.id}">
-      <span class="t">${titleHtml(x)}${freshHtml(x)}<small>${esc(x.dept)}${roundTxt(x) ? ' · ' + roundTxt(x) : ''}</small></span><span class="n">${x.count}</span></button>`;
+      <span class="t">${titleHtml(x)}${freshHtml(x)}<small>${area ? '' : tagHtml(x.tags)}${esc(x.dept)}${roundTxt(x) ? ' · ' + roundTxt(x) : ''}</small>${whenHtml(x)}</span><span class="n">${x.count}</span></button>`;
   }
   return html || `<div class="empty">${st.fresh ? (SGB_FRESH_NEW ? '추가되거나 바뀐 활동이 없습니다.' : '바뀐 활동이 없습니다.') : '맞는 활동이 없습니다.'}</div>`;
 }
 async function renderAct(){
   const body = $('body');
   const acts = META.activities || [];
-  if (!acts.some(a => a.id === st.act)) st.act = [...acts].sort((x, y) => groupRank(x) - groupRank(y))[0]?.id || '';
+  if (!acts.some(a => a.id === st.act)) st.act = actSorted()[0]?.id || '';
   const nFresh = acts.filter(a => freshOf(a)).length;
   if (!nFresh) st.fresh = false;
   save();
   body.innerHTML = `<div class="pane3">
     <section class="p-acts" aria-label="활동 목록">
       <div class="acts-q"><input type="search" id="actQ" placeholder="활동·부서 찾기" value="${esc(st.q || '')}" aria-label="활동 찾기">
-        ${nFresh ? `<button type="button" class="fresh-tg${st.fresh ? ' on' : ''}" id="freshTg" aria-pressed="${!!st.fresh}">${SGB_FRESH_NEW ? '추가·수정만' : '수정만'} ${nFresh}</button>` : ''}</div>
+        <div class="acts-tools"><span class="acts-sort" id="actSort" role="group" aria-label="활동 차례">${[['', '최근 순'], ['area', '영역 순']].map(([v, t]) =>
+          `<button type="button" data-s="${v}" class="${(st.asort || '') === v ? 'on' : ''}" aria-pressed="${(st.asort || '') === v}">${t}</button>`).join('')}</span>
+        ${nFresh ? `<button type="button" class="fresh-tg${st.fresh ? ' on' : ''}" id="freshTg" aria-pressed="${!!st.fresh}">${SGB_FRESH_NEW ? '추가·수정만' : '수정만'} ${nFresh}</button>` : ''}</div></div>
       <div id="acts">${actListHtml()}</div></section>
     <section class="p-detail" id="actOut"></section>
   </div>`;
   $('actQ').oninput = e => { st.q = e.target.value; save(); $('acts').innerHTML = actListHtml(); };
+  $('actSort').onclick = e => { const b = e.target.closest('button'); if (!b) return; st.asort = b.dataset.s; save();
+    $('actSort').querySelectorAll('button').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); });
+    $('acts').innerHTML = actListHtml(); $('acts').scrollTop = 0; };
   if ($('freshTg')) $('freshTg').onclick = () => { st.fresh = !st.fresh; save(); $('freshTg').classList.toggle('on', st.fresh);
     $('freshTg').setAttribute('aria-pressed', String(st.fresh)); $('acts').innerHTML = actListHtml(); };
   $('acts').onclick = e => {
@@ -3077,6 +3106,7 @@ async function renderActOut(){
     ${a.area || a.path ? `<div class="where">${esc(a.area)}${a.path ? '<br>' + esc(a.path) : ''}</div>` : ''}
     ${noteHtml(a)}
     <div class="where">시트: ${esc(a.sheet)}${a.file ? ' · 파일: ' + esc(a.file) : ''}</div>
+    ${a.since || a.upd ? `<div class="where" id="actWhen">${a.since ? '처음 올림 ' + esc(fmtAt(a.since)) : ''}${a.upd && a.upd !== a.since ? (a.since ? ' · ' : '') + '마지막 수정 ' + esc(fmtAt(a.upd)) : ''}${a.by ? ' · 올린 사람 ' + esc(whoTxt(a.by)) : ''}</div>` : ''}
     <div class="bar">${grades.length > 1 ? `<div class="seg" id="selAG"><button type="button" data-g="all" class="${all ? 'on' : ''}">전체</button>${grades.map(g => `<button type="button" data-g="${g}" class="${g === st.ag ? 'on' : ''}">${g}학년</button>`).join('')}</div>` : ''}</div>
     <div class="counts" id="actChips"><button type="button" class="chip${!st.ac || all ? ' on' : ''}" data-c="">${all ? '전체 학년' : esc(st.ag) + '학년 전체'} <b>${total}</b></button>${counts.map(([k, n]) =>
       `<button type="button" class="chip${k.split('-')[1] === st.ac ? ' on' : ''}" data-c="${esc(k.split('-')[1])}">${esc(k.split('-')[1])}반 <b>${n}</b></button>`).join('')}</div>
