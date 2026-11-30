@@ -1467,6 +1467,7 @@ function sgbStudents(activities, actRows){
     if (r.b) it.b = r.b;
     if (r.s) it.s = r.s;
     if (r.x) it.x = r.x;
+    if (r.u) it.u = r.u;                     // 이 학생 줄이 마지막으로 바뀐 때 — 학생별 「수정」 꼬리표(sgbFreshRow)
     st.items.push(it);
   }
   return [...stu.values()].sort((a, b) => a.g - b.g || a.c - b.c || a.n - b.n);
@@ -1572,6 +1573,7 @@ function sgbRowEdit(rows, r, change, rowFix = [], stamp = {}){
     const f = fixes.find(x => x.o === change.restore && x.del);
     if (!f) return { rows, rowFix };
     const back = sgbRowMake(f.orig, change.a ?? rows[0]?.a, f.orig.i ?? 0);
+    if (stamp.at) back.u = stamp.at;
     return { rows: [...rows, back].sort((p, q) => (p.i ?? 0) - (q.i ?? 0)), rowFix: fixes.filter(x => x !== f) };
   }
   const at = rows.indexOf(r);
@@ -1581,12 +1583,44 @@ function sgbRowEdit(rows, r, change, rowFix = [], stamp = {}){
   const orig = old?.orig || { ...sgbRowPick(r), i: r.i };
   const rest = fixes.filter(x => x !== old);
   const next = rows.slice();
-  if (change.reset){ next[at] = sgbRowMake(orig, r.a, r.i); return { rows: next, rowFix: rest }; }
+  const u = row => { if (stamp.at) row.u = stamp.at; return row; };   // 이 학생 줄이 바뀐 때(학생별 「수정」)
+  if (change.reset){ next[at] = u(sgbRowMake(orig, r.a, r.i)); return { rows: next, rowFix: rest }; }
   if (change.del){ next.splice(at, 1); return { rows: next, rowFix: [...rest, { o: sig, orig, del: true, ...stamp }] }; }
   const now = sgbRowPick({ ...sgbRowPick(r), ...change });
-  if (sgbRowSig(now) === sig){ next[at] = sgbRowMake(orig, r.a, r.i); return { rows: next, rowFix: rest }; }
-  next[at] = sgbRowMake(now, r.a, r.i, sig);
+  if (sgbRowSig(now) === sig){ next[at] = u(sgbRowMake(orig, r.a, r.i)); return { rows: next, rowFix: rest }; }
+  next[at] = u(sgbRowMake(now, r.a, r.i, sig));
   return { rows: next, rowFix: [...rest, { o: sig, orig, now, ...stamp }] };
+}
+
+// ── 학생 줄마다 바뀐 때(u) ── 선생님 2026-11-30 「수정 칩은 학생 기준으로」. 다시 올린 활동(바뀜·그대로)의 줄을 옛 줄과
+// 학년-반-번호마다 맞대어(이름·기재 내용·학생 글·기타 칸) 같으면 옛 u 를 잇고, 다르거나 새로 생긴 줄이면 지금.
+// 처음 올라온 활동(옛 줄 없음)은 u 를 달지 않는다(「추가」 — 당분간 감춤). 활동 지문(hash)은 파서 것 그대로라 u 는 맞대기에 안 섞인다.
+// oldRowsById: { 이번 활동 id: 옛 줄들 } — 못 읽은 활동은 빠진다(그 활동은 u 를 달지 않는다)
+const sgbRowBody = r => sgbHash(JSON.stringify([String(r.nm || '').replace(/\s+/g, ''), r.b || '', r.s || '', r.x || []]));
+function sgbRowUpd(rows, oldRows, now){
+  const old = new Map();
+  for (const r of oldRows || []){ const k = `${r.g}-${r.c}-${r.n}`; (old.get(k) || old.set(k, []).get(k)).push(r); }
+  return rows.map(r => {
+    const list = old.get(`${r.g}-${r.c}-${r.n}`) || [], body = sgbRowBody(r);
+    const at = list.findIndex(o => sgbRowBody(o) === body);
+    const u = at >= 0 ? list.splice(at, 1)[0].u : now;
+    const { u: _, ...rest } = r;
+    return u ? { ...rest, u } : rest;
+  });
+}
+function sgbRowUpdUpload(parsed, oldRowsById, now){
+  const actRows = new Map(parsed.actRows);
+  for (const a of parsed.activities) if (oldRowsById[a.id]) actRows.set(a.id, sgbRowUpd(actRows.get(a.id) || [], oldRowsById[a.id], now));
+  return { ...parsed, actRows };
+}
+// 학생별 꼬리표 — 그 학생 줄이 바뀐 때(u)로. 바뀐 지 7일은 모두에게, 그 뒤에는 이 학생 화면에서 그 활동을 아직 안 본 선생님에게.
+// seen 의 「활동id@학년-반-번호」 = 그 학생 화면에서 본 때의 u
+function sgbFreshRow(a, it, key, seen = {}, now = Date.now()){
+  if (!it?.u || !a) return '';
+  const recent = now - Date.parse(it.u) < SGB_FRESH_DAYS * 864e5;
+  const saw = seen[`${a.id}@${key}`];
+  if (!recent && saw && Date.parse(saw) >= Date.parse(it.u)) return '';
+  return 'mod';
 }
 
 // ── 추가·수정 꼬리표 ── 부서가 바로 올리니 '뭐가 새로 들어왔나' 를 앱이 알려 준다(예전엔 시트 이름의 차수로).
@@ -2612,9 +2646,18 @@ function markSeen(list){
   for (const a of list) if (a?.upd && SEEN[a.id] !== a.upd){ SEEN[a.id] = a.upd; dirty = true; }
   if (!dirty) return;
   const ids = new Set([...(META?.activities || []), ...(META?.schedules || [])].map(x => x.id));
-  for (const k of Object.keys(SEEN)) if (!ids.has(k)) delete SEEN[k];
+  for (const k of Object.keys(SEEN)) if (!ids.has(k.split('@')[0])) delete SEEN[k];
   try { localStorage.setItem(SEEN_KEY, JSON.stringify(SEEN)); } catch (e) {}
 }
+// 학생 화면에서 본 줄 — 「활동id@학년-반-번호」 에 그 줄의 u(학생별 「수정」 꼬리표가 7일 뒤에 빠지는 기준)
+function markSeenRows(items, key){
+  let dirty = false;
+  for (const it of items){ if (!it.u) continue; const k = `${it.a}@${key}`;
+    if (!SEEN[k] || Date.parse(SEEN[k]) < Date.parse(it.u)){ SEEN[k] = it.u; dirty = true; } }
+  if (dirty) try { localStorage.setItem(SEEN_KEY, JSON.stringify(SEEN)); } catch (e) {}
+}
+// 학생별 「수정」 — 그 학생 줄이 바뀌었을 때만(활동의 다른 학생 줄이 바뀐 것으로는 안 뜬다)
+const freshRowHtml = (a, it, key) => sgbFreshRow(a, it, key, SEEN) ? `<span class="fresh mod" title="이 학생 내용이 바뀜 · ${fmtAt(it.u)}">수정</span>` : '';
 // 「추가」 꼬리표는 당분간 감춘다(선생님 2026-10-30 「보조자료 업로드됐을 때 추가 생기는 거 — 당분간 안 보이게, 일단은」 — 처음 올리면 모든 활동이 새것이라
 // 온통 빨갛다). 다시 보이려면 true. 「수정」(내용이 바뀜)은 그대로. 「추가·수정만」 거르기도 같이 「수정만」
 const SGB_FRESH_NEW = false;
@@ -2793,7 +2836,7 @@ function rowMis(m, borrowed){
   return `<div class="row-mis">⚠ 확인 필요 · 원 자료 「<span class="nw">${esc(sgbMisKey(m))}</span> ${esc(m.nm)}」${borrowed ? ' — 이름이 같아 여기에도'
     : m.expect ? ` · 편성표의 이 번호는 ${esc(m.expect)}` : ' · 편성표에 없는 번호'}</div>`;
 }
-function itemCard(a, it, { who = null, mis = null, to = false, edit = false } = {}){
+function itemCard(a, it, { who = null, mis = null, to = false, edit = false, key = '' } = {}){
   const ses = sessionsOf(a, it);
   const inSes = new Set(ses ? ses.cols : []);
   const ex = (it.x || []).map((v, j) => v && !inSes.has(j) ? `<dt>${esc((a.extra || [])[j] || '')}</dt><dd>${esc(v)}</dd>` : '').join('');
@@ -2807,7 +2850,7 @@ function itemCard(a, it, { who = null, mis = null, to = false, edit = false } = 
         ${mis && mis.moved ? `<span class="moved-tag">${esc(mis.kind || '학적 변동')}${mis.date ? ' ' + esc(mis.date) : ''}</span>` : ''}
         ${mis && !mis.moved ? `<span class="mis">⚠ ${esc(mis.why)}${mis.expect ? ` · 명렬: ${esc(mis.expect)}` : ''}${mis.hint ? ` · 이 이름은 ${esc(mis.hint)}` : ''}</span>` : ''}
         ${edit && it.o ? '<span class="row-fixed" title="관리자가 고친 줄">✏ 고침</span>' : ''}${edit ? `<button type="button" class="btn line row-ed" data-i="${esc(it.i)}">✏ 고치기</button>` : ''}</div>`
-    : `<div class="card-h"><span class="t">${titleHtml(a)}${freshHtml(a)}</span><span class="d">${esc(a.dept)}${roundTxt(a) ? ' · ' + roundTxt(a) : ''}</span></div>
+    : `<div class="card-h"><span class="t">${titleHtml(a)}${freshRowHtml(a, it, key)}</span><span class="d">${esc(a.dept)}${roundTxt(a) ? ' · ' + roundTxt(a) : ''}</span></div>
        ${a.area ? `<div class="where">${esc(a.area)}</div>` : ''}${noteHtml(a, 1)}${it._mis ? misNote(it._mis, it._borrow) : ''}`;
   return `<div class="card" data-a="${esc(a.id)}"${it.i != null ? ` data-i="${esc(it.i)}"` : ''} data-b="${it.b ? esc(it.b) : ''}">${head}${body}${sesHtml}${ex ? `<dl class="ex">${ex}</dl>` : ''}${self}</div>`;
 }
@@ -2960,7 +3003,7 @@ async function renderStuOut(){
           `<td class="c-${k}"${r[k] ? ` data-cp="${esc(r[k])}"` : ''}>${esc(r[k])}${k === 'content' && r.mis ? rowMis(r.mis, r.borrow) : ''}</td>`).join('')}<td class="c-total">${r.total}</td></tr>`).join('')}
       </tbody></table></div>
       <button type="button" class="btn" id="volSplitBtn" aria-expanded="false">활동별로 나눠 보기 ▾</button>
-      <div class="vol-split" id="volSplit" hidden>${items.filter(it => sgbIsVolunteer(actById(it.a))).map(it => itemCard(actById(it.a), it)).join('')}</div>
+      <div class="vol-split" id="volSplit" hidden>${items.filter(it => sgbIsVolunteer(actById(it.a))).map(it => itemCard(actById(it.a), it, { key })).join('')}</div>
     </div>` : '';
   // 참여한 활동 — 입력 영역 묶음 차례 그대로, 활동마다 한 줄
   const acts = [];
@@ -2998,7 +3041,7 @@ async function renderStuOut(){
           <ul>${misItems.map(it => `<li>${esc(actById(it.a)?.title || '')} — 원 자료 「<span class="nw">${esc(sgbMisKey(it._mis))}</span> ${esc(it._mis.nm)}」</li>`).join('')}</ul></div>` : ''}
         ${acts.length ? `<nav class="s-acts" id="sActs" aria-label="참여한 활동"><div class="s-acts-in">
           <div class="s-acts-h">참여한 활동 ${acts.length}</div>
-          <ul>${acts.map(({ a, n }) => `<li><button type="button" data-go="${esc(a.id)}"><span class="an">${titleHtml(a)}${n > 1 ? ` <span class="d">${n}건</span>` : ''}${freshHtml(a)}</span>${tagHtml(a.tags)}</button></li>`).join('')}</ul>
+          <ul>${acts.map(({ a, n }) => `<li><button type="button" data-go="${esc(a.id)}"><span class="an">${titleHtml(a)}${n > 1 ? ` <span class="d">${n}건</span>` : ''}${(() => { const it = items.find(x => x.a === a.id && sgbFreshRow(a, x, key, SEEN)); return it ? freshRowHtml(a, it, key) : ''; })()}</span>${tagHtml(a.tags)}</button></li>`).join('')}</ul>
         </div></nav>` : ''}
       </div>
     </div>
@@ -3010,7 +3053,7 @@ async function renderStuOut(){
       const head = `<div class="grp">${tagHtml(gr.a.tags)}<span>${gr.list.length}건</span>${gb}</div>`;
       // 봉사 표는 누가기록 묶음 맨 앞에 한 번
       const volPart = (gr.a.tags || []).includes('누') && !volPlaced ? (volPlaced = true, volHtml) : '';
-      return head + volPart + gr.cards.map(it => itemCard(actById(it.a), it, { to: can })).join('');
+      return head + volPart + gr.cards.map(it => itemCard(actById(it.a), it, { to: can, key })).join('');
     }).join('')}
   </div>`;
   if ($('drOpenBtn')) $('drOpenBtn').onclick = () => drToggle();
@@ -3026,6 +3069,7 @@ async function renderStuOut(){
   if ($('sActs')) $('sActs').onclick = goAct;
   miniWire(out, goAct);
   markSeen([...new Set(items.map(it => it.a))].map(actById));   // 꼬리표는 그린 뒤에 — 이번에는 보이고 다음부터 빠진다
+  markSeenRows(items, key);
   // 사진 — 작은 것(반 문서)을 먼저, 고화질(워커)이 오면 바꿔 끼운다. 누르면 크게
   (async () => {
     const g = parseInt(st.g, 10), c = parseInt(st.c, 10), n = parseInt(st.n, 10);
@@ -4664,7 +4708,14 @@ async function doUpload(){
     const c2 = { added: cmp.added.filter(x => !swapCur.has(x.cur)), same: cmp.same,
       changed: [...cmp.changed.filter(x => !skipCur.has(x.cur)), ...swap.map(l => ({ kind: 'act', cur: l.cur, old: l.old }))] };
     sgbStamp(c2, me(), new Date().toISOString());
-    const p3 = sgbRowFixUpload(p2);            // 관리자가 고친 줄 — 원래 줄이 그대로인 것은 다시 입힌다
+    const p3a = sgbRowFixUpload(p2);           // 관리자가 고친 줄 — 원래 줄이 그대로인 것은 다시 입힌다
+    // 학생 줄마다 바뀐 때(u) — 다시 올린 활동(바뀜·그대로)의 옛 줄과 맞댄다. 못 읽은 활동은 u 를 달지 않고 그대로 올린다
+    msg.textContent = '바뀐 학생 줄 찾는 중…';
+    const oldRows = {};
+    for (const x of [...c2.changed, ...c2.same].filter(x => x.kind === 'act' && p3a.activities.some(a => a.id === x.cur.id))){
+      try { oldRows[x.cur.id] = await sgbLoadRows(sgbIo(), x.old); } catch (e) {}
+    }
+    const p3 = sgbRowUpdUpload(p3a, oldRows, new Date().toISOString());
     // 차례 — 이름이 바뀐 짝은 옛 자리에(목록 끝으로 밀리지 않게)
     const ren = new Map([...c2.changed, ...c2.same].filter(x => x.old.id !== x.cur.id).map(x => [x.old.id, x.cur.id]));
     const order = (cmp.old?.order || [...(cmp.old?.activities || []), ...(cmp.old?.schedules || [])].map(a => a.id)).map(id => ren.get(id) || id);

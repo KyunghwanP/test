@@ -156,7 +156,7 @@ const FILE2 = await xlsxFile('sgb-5.xlsx', { dropOfficers: true, robotText: '로
 // ── 1. 해석 (페이지의 순수 함수 블록을 그대로) ──
 console.log('\n[해석]');
 const code = HTML.match(/<script id="sgbParser">([\s\S]*?)<\/script>/)[1];
-const P = new Function(code + ';return { sgbParseBook, sgbBuildDocs, sgbBookToSheets, sgbSheetInfo, sgbCompare, sgbMerge, sgbFormOf, sgbExportPlan, sgbRowHeight, sgbVolunteerRows, sgbMismatches, sgbOddSheets, sgbActKey, sgbStamp, sgbLookalikes, sgbApplyFix, sgbFresh, sgbRosterView, sgbMisFor, sgbAreaTags, sgbNeisBytes, sgbNeisLimit, sgbDiff, sgbUsed, sgbRowEdit, sgbApplyRowFix, sgbRowFixUpload, sgbRowSig, sgbActRecount };')();
+const P = new Function(code + ';return { sgbParseBook, sgbBuildDocs, sgbBookToSheets, sgbSheetInfo, sgbCompare, sgbMerge, sgbFormOf, sgbExportPlan, sgbRowHeight, sgbVolunteerRows, sgbMismatches, sgbOddSheets, sgbActKey, sgbStamp, sgbLookalikes, sgbApplyFix, sgbFresh, sgbRosterView, sgbMisFor, sgbAreaTags, sgbNeisBytes, sgbNeisLimit, sgbDiff, sgbUsed, sgbRowEdit, sgbApplyRowFix, sgbRowFixUpload, sgbRowSig, sgbActRecount, sgbRowUpd, sgbRowUpdUpload, sgbFreshRow };')();
 const wb1 = XLSX.read(fs.readFileSync(FILE1), { type: 'buffer' });
 const parsed = P.sgbParseBook(P.sgbBookToSheets(XLSX, wb1));
 const act = t => parsed.activities.find(a => a.sheet.includes(t));
@@ -713,6 +713,7 @@ console.log('\n[관리자 줄 고치기]');
   const rows0 = [R(1, 1, 1, '김가람', '독서 토론에 참여함.', 0), R(1, 1, 2, '박나래', '토론 사회를 맡음.', 1), R(1, 2, 3, '최다솜', '발표함.', 2)];
   const raw = P.sgbActRecount(A0, rows0);
   const stamp = { by: 'adm@x', at: 't' };
+  const noU = rows => JSON.stringify(rows.map(({ u, ...r }) => r));
   // 옮기기 — 1-1-2 박나래 줄이 사실은 1-2-5 박나래
   const e1 = P.sgbRowEdit(rows0, rows0[1], { g: 1, c: 2, n: 5, nm: '박나래' }, [], stamp);
   const moved = e1.rows[1];
@@ -725,15 +726,16 @@ console.log('\n[관리자 줄 고치기]');
     && e2.rowFix[0].now.b === '토론 사회를 맡아 진행함.' && e2.rows[1].o === P.sgbRowSig(rows0[1]), e2.rowFix);
   // 원래대로
   const e3 = P.sgbRowEdit(e2.rows, e2.rows[1], { reset: true }, e2.rowFix, stamp);
-  check('원래대로 — 원래 줄로, 기록 없음, 지문도 엑셀 그대로와 같다', JSON.stringify(e3.rows) === JSON.stringify(rows0) && !e3.rowFix.length
-    && P.sgbActRecount(A0, e3.rows).hash === raw.hash);
+  check('원래대로 — 원래 줄로, 기록 없음, 지문도 엑셀 그대로와 같다(바뀐 때 u 만 붙는다)', noU(e3.rows) === noU(rows0) && !e3.rowFix.length
+    && P.sgbActRecount(A0, e3.rows.map(({ u, ...r }) => r)).hash === raw.hash && e3.rows[1].u === 't' && !e3.rows[0].u);
   // 원래와 똑같이 고치면 기록에서 빠진다
   check('— 원래와 똑같이 고쳐도 기록에서 빠진다', !P.sgbRowEdit(e1.rows, e1.rows[1], { g: 1, c: 1, n: 2, nm: '박 나래' }, e1.rowFix, stamp).rowFix.length);
   // 지우기 · 되살리기
   const d1 = P.sgbRowEdit(rows0, rows0[2], { del: true }, [], stamp);
   check('지우기 — 줄이 빠지고 기록에 원래 줄(del)', d1.rows.length === 2 && d1.rowFix[0].del && d1.rowFix[0].orig.nm === '최다솜');
   const d2 = P.sgbRowEdit(d1.rows, null, { restore: d1.rowFix[0].o, a: 'r1' }, d1.rowFix, stamp);
-  check('되살리기 — 원래 자리(i 차례)로 돌아오고 기록은 빠진다', JSON.stringify(d2.rows) === JSON.stringify(rows0) && !d2.rowFix.length, d2.rows);
+  check('되살리기 — 원래 자리(i 차례)로 돌아오고 기록은 빠진다', noU(d2.rows) === noU(rows0) && !d2.rowFix.length && d2.rows[2].u === 't', d2.rows);
+  check('고친 줄에는 바뀐 때(u)', e1.rows[1].u === 't' && !e1.rows[0].u);
   // 다시 올렸을 때 — 원래 줄이 그대로면 다시 입히고, 부서가 그 줄을 고쳤으면 부서 것
   const fixes = [...e2.rowFix, ...P.sgbRowEdit(rows0, rows0[2], { del: true }, [], stamp).rowFix];
   const ap = P.sgbApplyRowFix(rows0, fixes);
@@ -761,6 +763,28 @@ console.log('\n[관리자 줄 고치기]');
     && upB.actRows.get('r1').length === 2 && upB.actRows.get('r1')[1].b === '부서가 고친 문안.', upB.activities[0]);
   const plain = { activities: [P.sgbActRecount(A0, rows0)], schedules: [], actRows: new Map([['r1', rows0]]) };
   check('고침이 없는 활동은 그대로(srcHash·rowFix 없음)', P.sgbRowFixUpload(plain).activities[0] === plain.activities[0]);
+}
+
+// ── 2-3c3. 학생 줄마다 바뀐 때(u) ── 선생님 2026-11-30 「수정 칩은 학생 기준으로」
+console.log('\n[학생 기준 수정 꼬리표]');
+{
+  const R = (g, c, n, nm, b, i, u) => ({ g, c, n, nm, a: 'z', b, i, ...(u ? { u } : {}) });
+  const old = [R(1, 1, 1, '김가람', '그대로인 문안.', 0), R(1, 1, 2, '박나래', '예전 문안.', 1, 'old-u'), R(1, 1, 3, '최다솜', '빠질 줄.', 2)];
+  const cur = [R(1, 1, 1, '김가람', '그대로인 문안.', 0), R(1, 1, 2, '박나래', '고친 문안.', 1), R(1, 1, 4, '정하늘', '새로 들어온 줄.', 2)];
+  const up = P.sgbRowUpd(cur, old, 'NOW');
+  check('같은 학생·같은 내용은 옛 u 그대로(없으면 없음), 바뀐 줄 · 새로 들어온 줄은 지금', !up[0].u && up[1].u === 'NOW' && up[2].u === 'NOW', up);
+  const up2 = P.sgbRowUpd([R(1, 1, 2, '박나래', '예전 문안.', 1)], old, 'NOW');
+  check('— 안 바뀐 줄은 옛 u 를 잇는다', up2[0].u === 'old-u', up2);
+  check('— 이름 띄어쓰기만 다르면 같은 줄', !P.sgbRowUpd([R(1, 1, 1, '김 가람', '그대로인 문안.', 0)], old, 'NOW')[0].u);
+  const parsed = { activities: [{ id: 'z' }, { id: 'new' }], actRows: new Map([['z', cur], ['new', [R(2, 1, 1, '이보람', '처음 올린 활동.', 0)]]]) };
+  const pu = P.sgbRowUpdUpload(parsed, { z: old }, 'NOW');
+  check('올릴 때 — 다시 올린 활동만 u, 처음 올라온 활동은 안 단다, 받은 것은 안 바꾼다', pu.actRows.get('z')[1].u === 'NOW' && !pu.actRows.get('new')[0].u
+    && !parsed.actRows.get('z')[1].u);
+  const F = P.sgbFreshRow, now = Date.parse('2026-11-30T09:00:00Z'), d = n => new Date(now - n * 864e5).toISOString(), a = { id: 'z' };
+  check('학생 꼬리표 — 그 학생 줄이 바뀌었을 때만(u 없으면 없음)', F(a, { a: 'z', u: d(1) }, '1-1-2', {}, now) === 'mod' && F(a, { a: 'z' }, '1-1-1', {}, now) === '');
+  check('— 7일 안이면 봤어도, 7일이 지나면 그 학생 화면에서 본 뒤로는 안 보인다', F(a, { u: d(2) }, '1-1-2', { 'z@1-1-2': d(2) }, now) === 'mod'
+    && F(a, { u: d(10) }, '1-1-2', {}, now) === 'mod' && F(a, { u: d(10) }, '1-1-2', { 'z@1-1-2': d(10) }, now) === ''
+    && F(a, { u: d(10) }, '1-1-2', { 'z@1-1-3': d(10) }, now) === 'mod');
 }
 
 // ── 2-3d. 추가·수정 꼬리표 ── 7일은 모두에게, 그 뒤에는 안 본 선생님에게 볼 때까지
@@ -1804,6 +1828,13 @@ const adminDone = (p, word) => p.waitForFunction(w => { const a = document.getEl
   await p.click('#stus .stu[data-n="1"]');
   await p.waitForSelector('#stuOut .card');
   check('학생 카드에도 꼬리표(1-1-1 — 「수정」 만, 「추가」 는 없음)', (await p.$$('#stuOut .card .fresh.mod')).length > 0 && !(await p.$('#stuOut .fresh.new')));
+  // 학생 기준(선생님 2026-11-30) — 로봇 활동은 1-1-1 줄만 바뀌었다. 1-1-2 는 자기 줄이 그대로라 「수정」 이 없어야
+  check('— 1-1-1 로봇 카드에 「수정」(그 학생 줄이 바뀜)', !!(await p.$(`#stuOut .card[data-a="${rbId}"] .fresh.mod`)));
+  await p.click('#stus .stu[data-n="2"]');
+  await p.waitForFunction(id => (document.querySelector(`#stuOut .card[data-a="${id}"]`)?.dataset.b || '').includes('태그'), rbId, { timeout: 8000 }).catch(() => {});
+  check('학생 기준 — 같은 활동이 바뀌었어도 1-1-2 는 자기 줄이 그대로라 「수정」 없음(카드 · 참여한 활동 목록)',
+    !!(await p.$(`#stuOut .card[data-a="${rbId}"]`)) && !(await p.$(`#stuOut .card[data-a="${rbId}"] .fresh`))
+    && !(await p.$(`#sActs [data-go="${rbId}"] .fresh`)), await txt(p, `#stuOut .card[data-a="${rbId}"] .card-h`));
   check('오류 없음(꼬리표)', p.errors.length === 0, p.errors);
   await p.context().close();
 }
