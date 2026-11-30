@@ -143,6 +143,9 @@ const FILE_K2 = await oneSheet('dept-k2.xlsx', [['<자>교무(독서 토론)', [
 const FILE_K3 = await oneSheet('dept-k3.xlsx', [['<자>교무(독서토론 활동)', [...readHead('독서 토론'), [1, 1, 1, '김가람', '이름을 바꿔 낸 새 판.']]]]);
 const FILE_K4 = await oneSheet('dept-k4.xlsx', [['<자>생활(학생회 임원)', [[null, '생활교육부', null, null, '⊙ 활  동  명:', null, '학생회 임원'],
   [null, '순번', '학년', '반', '번호', '성명', '직책', '기재 내용'], ['20101', 1, 2, 1, 1, '이보람', '회장', '학생회장으로 행사를 이끎.']]]]);
+// 부서가 학생회 임원 문안을 고쳐 다시 낸 판(관리자 줄 고치기 검사 — 부서 것이 이긴다)
+const FILE_K5 = await oneSheet('dept-k5.xlsx', [['<자>생활(학생회 임원)', [[null, '생활교육부', null, null, '⊙ 활  동  명:', null, '학생회 임원'],
+  [null, '순번', '학년', '반', '번호', '성명', '직책', '기재 내용'], ['20101', 1, 2, 1, 1, '이보람', '회장', '부서가 고친 학생회장 문안.']]]]);
 const FILE_CL = await oneSheet('dept-cl.xlsx', [
   ['<자>교무(강연)-1차', [...readHead('강연 1'), [1, 1, 1, '김가람', '첫 강연.']]],
   ['<자>교무(강연)-2차', [...readHead('강연 2'), [1, 1, 1, '김가람', '둘째 강연.']]]]);
@@ -153,7 +156,7 @@ const FILE2 = await xlsxFile('sgb-5.xlsx', { dropOfficers: true, robotText: '로
 // ── 1. 해석 (페이지의 순수 함수 블록을 그대로) ──
 console.log('\n[해석]');
 const code = HTML.match(/<script id="sgbParser">([\s\S]*?)<\/script>/)[1];
-const P = new Function(code + ';return { sgbParseBook, sgbBuildDocs, sgbBookToSheets, sgbSheetInfo, sgbCompare, sgbMerge, sgbFormOf, sgbExportPlan, sgbRowHeight, sgbVolunteerRows, sgbMismatches, sgbOddSheets, sgbActKey, sgbStamp, sgbLookalikes, sgbApplyFix, sgbFresh, sgbRosterView, sgbMisFor, sgbAreaTags, sgbNeisBytes, sgbNeisLimit, sgbDiff, sgbUsed };')();
+const P = new Function(code + ';return { sgbParseBook, sgbBuildDocs, sgbBookToSheets, sgbSheetInfo, sgbCompare, sgbMerge, sgbFormOf, sgbExportPlan, sgbRowHeight, sgbVolunteerRows, sgbMismatches, sgbOddSheets, sgbActKey, sgbStamp, sgbLookalikes, sgbApplyFix, sgbFresh, sgbRosterView, sgbMisFor, sgbAreaTags, sgbNeisBytes, sgbNeisLimit, sgbDiff, sgbUsed, sgbRowEdit, sgbApplyRowFix, sgbRowFixUpload, sgbRowSig, sgbActRecount };')();
 const wb1 = XLSX.read(fs.readFileSync(FILE1), { type: 'buffer' });
 const parsed = P.sgbParseBook(P.sgbBookToSheets(XLSX, wb1));
 const act = t => parsed.activities.find(a => a.sheet.includes(t));
@@ -700,6 +703,64 @@ console.log('\n[관리자가 고친 값]');
   P.sgbStamp(c, 'kim@x', 'now');
   const again = [...c.same, ...c.changed].find(x => x.cur.id === robot.id)?.cur;
   check('부서가 틀린 이름 그대로 같은 파일을 다시 올려도 고친 값이 남는다', again?.fix?.title === '고친 활동명' && again.title === '진로탐색 로봇공학 캠프', again);
+}
+
+// ── 2-3c2. 관리자 줄 고치기(선생님 2026-11-30 「확인 필요 · 문의 들어오는 내용을 바로 수정」) ── 순수 함수
+console.log('\n[관리자 줄 고치기]');
+{
+  const A0 = { id: 'r1', sheet: '<자>교무(독서)', key: '교무(독서)', title: '독서', dept: '교무부', area: '', path: '', note: '', tags: ['자'], body: '기재 내용', self: '', extra: [] };
+  const R = (g, c, n, nm, b, i) => ({ g, c, n, nm, a: 'r1', b, i });
+  const rows0 = [R(1, 1, 1, '김가람', '독서 토론에 참여함.', 0), R(1, 1, 2, '박나래', '토론 사회를 맡음.', 1), R(1, 2, 3, '최다솜', '발표함.', 2)];
+  const raw = P.sgbActRecount(A0, rows0);
+  const stamp = { by: 'adm@x', at: 't' };
+  // 옮기기 — 1-1-2 박나래 줄이 사실은 1-2-5 박나래
+  const e1 = P.sgbRowEdit(rows0, rows0[1], { g: 1, c: 2, n: 5, nm: '박나래' }, [], stamp);
+  const moved = e1.rows[1];
+  check('옮기기 — 학번만 바뀌고 내용·줄 차례(i)는 그대로, 원래 줄 지문(o)을 단다', moved.g === 1 && moved.c === 2 && moved.n === 5 && moved.b === '토론 사회를 맡음.'
+    && moved.i === 1 && moved.o === P.sgbRowSig(rows0[1]) && e1.rows.length === 3, moved);
+  check('— 고침 기록 하나(원래 줄 · 고친 줄 · 누가)', e1.rowFix.length === 1 && e1.rowFix[0].orig.n === 2 && e1.rowFix[0].now.n === 5 && e1.rowFix[0].by === 'adm@x', e1.rowFix);
+  // 같은 줄을 다시 고친다(내용까지) — 기록은 하나, 원래 줄은 처음 것
+  const e2 = P.sgbRowEdit(e1.rows, e1.rows[1], { b: '토론 사회를 맡아 진행함.' }, e1.rowFix, stamp);
+  check('다시 고치기 — 기록은 하나로, 원래 줄은 처음 것 그대로', e2.rowFix.length === 1 && e2.rowFix[0].orig.n === 2 && e2.rowFix[0].now.n === 5
+    && e2.rowFix[0].now.b === '토론 사회를 맡아 진행함.' && e2.rows[1].o === P.sgbRowSig(rows0[1]), e2.rowFix);
+  // 원래대로
+  const e3 = P.sgbRowEdit(e2.rows, e2.rows[1], { reset: true }, e2.rowFix, stamp);
+  check('원래대로 — 원래 줄로, 기록 없음, 지문도 엑셀 그대로와 같다', JSON.stringify(e3.rows) === JSON.stringify(rows0) && !e3.rowFix.length
+    && P.sgbActRecount(A0, e3.rows).hash === raw.hash);
+  // 원래와 똑같이 고치면 기록에서 빠진다
+  check('— 원래와 똑같이 고쳐도 기록에서 빠진다', !P.sgbRowEdit(e1.rows, e1.rows[1], { g: 1, c: 1, n: 2, nm: '박 나래' }, e1.rowFix, stamp).rowFix.length);
+  // 지우기 · 되살리기
+  const d1 = P.sgbRowEdit(rows0, rows0[2], { del: true }, [], stamp);
+  check('지우기 — 줄이 빠지고 기록에 원래 줄(del)', d1.rows.length === 2 && d1.rowFix[0].del && d1.rowFix[0].orig.nm === '최다솜');
+  const d2 = P.sgbRowEdit(d1.rows, null, { restore: d1.rowFix[0].o, a: 'r1' }, d1.rowFix, stamp);
+  check('되살리기 — 원래 자리(i 차례)로 돌아오고 기록은 빠진다', JSON.stringify(d2.rows) === JSON.stringify(rows0) && !d2.rowFix.length, d2.rows);
+  // 다시 올렸을 때 — 원래 줄이 그대로면 다시 입히고, 부서가 그 줄을 고쳤으면 부서 것
+  const fixes = [...e2.rowFix, ...P.sgbRowEdit(rows0, rows0[2], { del: true }, [], stamp).rowFix];
+  const ap = P.sgbApplyRowFix(rows0, fixes);
+  check('다시 올릴 때 입히기 — 옮긴 줄은 옮긴 대로, 지운 줄은 빠진다', ap.rows.length === 2 && ap.rows[1].c === 2 && ap.rows[1].n === 5 && ap.fix.length === 2, ap.rows);
+  const rowsDept = [rows0[0], R(1, 1, 2, '박나래', '부서가 고친 문안.', 1), rows0[2]];
+  const ap2 = P.sgbApplyRowFix(rowsDept, fixes);
+  check('— 부서가 그 줄을 고쳐 올렸으면 부서 것(그 고침은 사라진다), 다른 고침은 남는다', ap2.rows.some(r => r.b === '부서가 고친 문안.' && r.n === 2)
+    && ap2.fix.length === 1 && ap2.fix[0].del, ap2);
+  // 올리기 — srcHash 로 「그대로」 를 가른다
+  const fixed = { ...P.sgbActRecount(A0, ap.rows), srcHash: raw.hash, rowFix: fixes, since: 's', upd: 'u', by: 'dept@x' };
+  const parsedAgain = { activities: [{ ...raw }], schedules: [], actRows: new Map([['r1', rows0]]) };
+  const cmpA = P.sgbCompare({ activities: [fixed], schedules: [] }, parsedAgain);
+  check('같은 파일을 다시 올리면 「그대로」(고친 활동도 — 고치기 전 지문으로 맞댄다)', cmpA.same.length === 1 && !cmpA.changed.length, [cmpA.same.length, cmpA.changed.length]);
+  P.sgbStamp(cmpA, 'dept@x', 'now');
+  const up = P.sgbRowFixUpload(parsedAgain);
+  const ua = up.activities[0], ur = up.actRows.get('r1');
+  check('— 고침을 다시 입혀 저장할 모양이 지금 것과 같다(문서를 다시 쓰지 않는다)', ua.hash === fixed.hash && ua.srcHash === raw.hash && ua.count === 2
+    && JSON.stringify(ur) === JSON.stringify(ap.rows) && ua.byClass['1-2'] === 1 && ua.byClass['1-1'] === 1, [ua.hash, fixed.hash, ua.byClass]);
+  check('— 실패 뒤 다시 올려도 두 번 입히지 않는다(받은 것을 안 바꾼다)', parsedAgain.actRows.get('r1') === rows0 && parsedAgain.activities[0].hash === raw.hash);
+  const deptParsed = { activities: [P.sgbActRecount(A0, rowsDept)], schedules: [], actRows: new Map([['r1', rowsDept]]) };
+  const cmpB = P.sgbCompare({ activities: [fixed], schedules: [] }, deptParsed);
+  P.sgbStamp(cmpB, 'dept@x', 'now');
+  const upB = P.sgbRowFixUpload(deptParsed);
+  check('부서가 그 줄을 고쳐 올리면 「바뀜」 · 남은 고침(지운 줄)만 입힌다', cmpB.changed.length === 1 && upB.activities[0].rowFix.length === 1
+    && upB.actRows.get('r1').length === 2 && upB.actRows.get('r1')[1].b === '부서가 고친 문안.', upB.activities[0]);
+  const plain = { activities: [P.sgbActRecount(A0, rows0)], schedules: [], actRows: new Map([['r1', rows0]]) };
+  check('고침이 없는 활동은 그대로(srcHash·rowFix 없음)', P.sgbRowFixUpload(plain).activities[0] === plain.activities[0]);
 }
 
 // ── 2-3d. 추가·수정 꼬리표 ── 7일은 모두에게, 그 뒤에는 안 본 선생님에게 볼 때까지
@@ -1745,6 +1806,104 @@ const adminDone = (p, word) => p.waitForFunction(w => { const a = document.getEl
   check('학생 카드에도 꼬리표(1-1-1 — 「수정」 만, 「추가」 는 없음)', (await p.$$('#stuOut .card .fresh.mod')).length > 0 && !(await p.$('#stuOut .fresh.new')));
   check('오류 없음(꼬리표)', p.errors.length === 0, p.errors);
   await p.context().close();
+}
+// 3-3i 관리자 줄 고치기(선생님 2026-11-30) — 확인 필요에서 바로 · 활동별 카드에서 고치기 · 다시 올려도 남고, 부서가 그 줄을 고치면 부서 것 ·
+// 지우기·되돌리기. 끝나면 가짜 서버를 처음대로 돌린다(뒤 검사가 보는 자료는 그대로)
+{
+  const SNAP = structuredClone(STORE);
+  const FS = p => p.evaluate(() => window.__FS__);
+  const hs = STORE['saenggibu/meta'].activities.find(a => a.sheet === '<자>생활(학생회 임원)');
+  const actRowsOf = async (p, id) => { const fs = await FS(p); const a = fs['saenggibu/meta'].activities.find(x => x.id === id);
+    return { a, rows: Object.entries(fs).filter(([k]) => k.startsWith(`saenggibuAct/${a.ver ? a.id + '.' + a.ver : a.id}-`)).flatMap(([, d]) => d.rows || []) }; };
+  const pk = await openAs(KIM);
+  await pk.waitForSelector('#views');
+  await pk.click('#views [data-view="act"]'); await pk.waitForSelector('#acts .act');
+  await pk.click(`#acts .act[data-id="${hs.id}"]`); await pk.waitForSelector('#actRows .card');
+  check('교사에게는 줄 「✏ 고치기」 가 없다(활동별)', !(await pk.$('.row-ed')));
+  await pk.context().close();
+
+  const p = await openAs(ADMIN);
+  await p.waitForSelector('#views');
+  // ① 확인 필요 — 줄마다 바로 고치기
+  const mis0 = (STORE['saenggibu/meta'].mismatch || []).filter(m => !m.moved);
+  check('(준비) 확인 필요가 있다', mis0.length > 0, mis0.length);
+  await p.click('#chkTab'); await p.waitForSelector('.chk-fix');
+  const idx = mis0.findIndex(m => (m.hint || '').split(/,\s*/).some(k => k.split('-')[0] === String(m.g)) || m.expect);
+  const m0 = mis0[idx];
+  const fixBtn = await p.$(`.chk-fix[data-m="${idx}"] button[data-to]`) || await p.$(`.chk-fix[data-m="${idx}"] button[data-nm]`);
+  check('확인 필요 — 관리자에게 줄마다 「옮기기 / 명렬 이름으로 / 활동별에서 보기」', !!fixBtn && !!(await p.$(`.chk-fix[data-m="${idx}"] button[data-go]`)), m0);
+  const isTo = !!(await fixBtn.getAttribute('data-to'));
+  await fixBtn.click();
+  const gone = m => !(window.__FS__['saenggibu/meta'].mismatch || []).some(x => !x.moved && x.a === m.a && x.g === m.g && x.c === m.c && x.n === m.n && x.nm === m.nm);
+  await p.waitForFunction(`(${gone.toString()})(${JSON.stringify(m0)})`, null, { timeout: 10000 }).catch(() => {});
+  await p.waitForSelector('#chkTab');
+  const f1 = await FS(p), a1 = f1['saenggibu/meta'].activities.find(a => a.id === m0.a);
+  check('— 누르면 바로 반영: 그 줄이 확인 필요에서 빠지고 고침이 남는다(원래 줄 · srcHash)',
+    !(f1['saenggibu/meta'].mismatch || []).some(x => !x.moved && x.a === m0.a && x.g === m0.g && x.c === m0.c && x.n === m0.n && x.nm === m0.nm)
+    && a1.rowFix?.length === 1 && a1.rowFix[0].orig.nm === m0.nm && !!a1.srcHash, [isTo, a1?.rowFix, p.errors]);
+  const left = (f1['saenggibu/meta'].mismatch || []).filter(m => !m.moved).length;
+  check('— 확인 필요 숫자도 줄어든다', left < mis0.length && (left === 0 || (await txt(p, '#chkTab')).includes(String(left))), [left, await txt(p, '#chkTab')]);
+  check('— 기록에 「… 줄」 고침', (f1['saenggibu/log'].items[0].fixed || '').includes('줄'), f1['saenggibu/log'].items[0]);
+  // ② 활동별 — 카드에서 기재 내용 고치기
+  await p.click('#views [data-view="act"]'); await p.waitForSelector('#acts .act');
+  await p.click(`#acts .act[data-id="${hs.id}"]`); await p.waitForSelector('#actRows .card .row-ed');
+  await p.click('#actRows .card .row-ed');
+  check('고치기 칸 — 학년-반-번호 · 이름 · 기재 내용, 명렬 안내', await p.inputValue('#reKey') === '2-1-1' && await p.inputValue('#reNm') === '이보람'
+    && (await p.inputValue('#reB')).includes('학생회장') && !!(await txt(p, '#reBook')), [await p.inputValue('#reKey'), await p.inputValue('#reNm')]);
+  await p.fill('#reB', '학생회장으로 행사를 이끌고 회의를 진행함.');
+  await p.click('#reSave');
+  await p.waitForFunction(() => (window.__FS__['saenggibuStu/2-1-1']?.items || []).some(i => i.b === '학생회장으로 행사를 이끌고 회의를 진행함.'), null, { timeout: 10000 }).catch(() => {});
+  const r2 = await actRowsOf(p, hs.id);
+  check('저장 — 활동 문서 · 학생 문서(2-1-1)에 고친 문안, 고침 기록 하나', r2.rows.length === 1 && r2.rows[0].b === '학생회장으로 행사를 이끌고 회의를 진행함.' && !!r2.rows[0].o
+    && r2.a.rowFix?.length === 1 && ((await FS(p))['saenggibuStu/2-1-1']?.items || []).some(i => i.a === hs.id && i.b.includes('회의를 진행함')), [r2, p.errors]);
+  await p.waitForSelector('#actRows .card .row-fixed', { timeout: 8000 }).catch(() => {});
+  check('— 카드에 「✏ 고침」, 위쪽에 「관리자가 고친 줄 1개」', !!(await p.$('#actRows .card .row-fixed')) && (await txt(p, '#rowFixes')).includes('고친 줄 1개'), await txt(p, '#rowFixes'));
+  await p.click('#actRows .card .row-ed');
+  check('— 다시 열면 원래 줄 안내', (await txt(p, '.row-edit')).includes('원래 줄: 2-1-1 이보람'), await txt(p, '.row-edit'));
+  await p.click('#reCancel');
+  await shot(p, '#actOut', '6-row-fix');
+  check('오류 없음(줄 고치기)', p.errors.length === 0, p.errors);
+  await keep(p);
+  await p.context().close();
+  // ③ 부서가 같은 파일을 다시 올려도 — 고친 문안이 남고 「그대로」
+  {
+    const q = await openAs(LEE);
+    await upload(q, FILE_K4);
+    await q.click('#upGo'); await done(q);
+    const r3 = await actRowsOf(q, hs.id);
+    check('같은 파일을 다시 올려도 고친 문안이 남는다(바뀜 0)', r3.rows[0]?.b === '학생회장으로 행사를 이끌고 회의를 진행함.' && r3.a.rowFix?.length === 1
+      && (await txt(q, '#upPanel')).includes('바뀜 0'), [r3.rows, await txt(q, '#upPanel')]);
+    // ④ 부서가 그 줄을 고쳐 올리면 — 부서 것
+    await upload(q, FILE_K5);
+    await q.click('#upGo'); await done(q);
+    const r4 = await actRowsOf(q, hs.id);
+    check('부서가 그 줄을 고쳐 올리면 부서 문안(고침은 사라진다)', r4.rows[0]?.b === '부서가 고친 학생회장 문안.' && !r4.a.rowFix && !r4.a.srcHash, r4);
+    await keep(q);
+    await q.context().close();
+  }
+  // ⑤ 지우기 · 되돌리기
+  {
+    const q = await openAs(ADMIN);
+    await q.waitForSelector('#views');
+    await q.click('#views [data-view="act"]'); await q.waitForSelector('#acts .act');
+    await q.click(`#acts .act[data-id="${hs.id}"]`); await q.waitForSelector('#actRows .card .row-ed');
+    await q.click('#actRows .card .row-ed');
+    let asked = '';
+    q.once('dialog', d => { asked = d.message(); d.accept(); });
+    await q.click('#reDel');
+    await q.waitForFunction(id => !(window.__FS__['saenggibuStu/2-1-1']?.items || []).some(i => i.a === id), hs.id, { timeout: 10000 }).catch(() => {});
+    const r5 = await actRowsOf(q, hs.id);
+    check('지우기 — 확인 창, 활동·학생 문서에서 빠지고 「지운 줄」 에 남는다', asked.includes('2-1-1 이보람') && r5.rows.length === 0 && r5.a.count === 0
+      && r5.a.rowFix?.[0]?.del === true, [asked, r5]);
+    await q.waitForSelector('#rowFixes [data-restore]', { timeout: 8000 }).catch(() => {});
+    await q.click('#rowFixes [data-restore]');
+    await q.waitForFunction(id => (window.__FS__['saenggibuStu/2-1-1']?.items || []).some(i => i.a === id), hs.id, { timeout: 10000 }).catch(() => {});
+    const r6 = await actRowsOf(q, hs.id);
+    check('되돌리기 — 원래 줄이 돌아오고 고침 기록은 없다', r6.rows.length === 1 && r6.rows[0].b === '부서가 고친 학생회장 문안.' && !r6.a.rowFix, r6);
+    check('오류 없음(지우기·되돌리기)', q.errors.length === 0, q.errors);
+    await q.context().close();
+  }
+  STORE = SNAP;
 }
 STORE = STORE_B;
 

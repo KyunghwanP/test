@@ -374,6 +374,23 @@
   .acts-sort button{border:none;background:var(--paper);padding:3px 10px;font:inherit;font-size:13px;font-weight:700;color:var(--ink-soft);cursor:pointer;}
   .acts-sort button+button{border-left:1px solid var(--rule);}
   .acts-sort button.on{background:var(--ink);color:var(--paper);}
+  /* 관리자 줄 고치기(2026-11-30) */
+  .row-ed{margin-left:auto;font-size:12.5px;padding:2px 9px;}
+  td.c-nm .row-ed{margin-left:4px;padding:0 6px;}
+  /* 봉사 표의 이름 칸 — 글자는 그림으로만(칸 글자·복사 값에 섞이지 않게) */
+  .row-ed.ic::before{content:'✏';}
+  .row-fixed.ic::before{content:'✏ ';}
+  .row-fixed{font-size:12px;font-weight:800;color:var(--mon);}
+  .row-edit{border:1.5px solid var(--mon);border-radius:12px;background:var(--paper);padding:12px 14px;margin:-4px 0 14px;display:flex;flex-direction:column;gap:8px;}
+  .row-edit .re-row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;}
+  .row-edit label{display:flex;flex-direction:column;gap:3px;font-size:13px;font-weight:700;color:var(--ink-soft);}
+  .row-edit input,.row-edit textarea{font:inherit;font-size:15px;color:var(--ink);background:var(--paper);border:1.5px solid var(--rule);border-radius:8px;padding:6px 9px;}
+  .row-edit input#reKey{width:130px;}
+  .row-edit textarea{width:100%;resize:vertical;line-height:1.6;}
+  .row-edit .re-long{width:100%;}
+  .row-edit .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;}
+  .chk-fix .btn{font-size:12.5px;padding:2px 8px;margin:2px 0;}
+  .row-fixes .btn{font-size:12px;padding:0 7px;margin-left:2px;}
   .bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:16px 0 10px;}
   .counts{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px;}
   .chip{font-size:14px;font-weight:700;background:var(--paper);border:1px solid var(--rule);border-radius:999px;
@@ -1475,7 +1492,8 @@ function sgbCompare(oldMeta, parsed){
       if (old && used.has(old)) old = null;
       if (old) used.add(old);
       if (!old) out.added.push({ kind, cur });
-      else if (old.hash && old.hash === cur.hash) out.same.push({ kind, cur, old });
+      // 관리자가 줄을 고친 활동은 고치기 전 지문(srcHash)과 — 같은 파일을 다시 올리면 「그대로」
+      else if ((old.srcHash || old.hash) && (old.srcHash || old.hash) === cur.hash) out.same.push({ kind, cur, old });
       else out.changed.push({ kind, cur, old });
     });
     for (const o of olds) if (!used.has(o)) out.missing.push({ kind, old: o });
@@ -1488,8 +1506,84 @@ function sgbCompare(oldMeta, parsed){
 function sgbStamp(cmp, who, now){
   const copy = (to, from, keys) => { for (const k of keys) if (from?.[k] != null) to[k] = from[k]; };
   for (const x of cmp.added) Object.assign(x.cur, { by: who, since: now, upd: now });
-  for (const x of cmp.changed){ copy(x.cur, x.old, ['since', 'fix']); Object.assign(x.cur, { by: who, upd: now }); }
-  for (const x of cmp.same) copy(x.cur, x.old, ['by', 'since', 'upd', 'fix']);
+  for (const x of cmp.changed){ copy(x.cur, x.old, ['since', 'fix', 'rowFix']); Object.assign(x.cur, { by: who, upd: now }); }
+  for (const x of cmp.same) copy(x.cur, x.old, ['by', 'since', 'upd', 'fix', 'rowFix']);
+}
+
+// ── 관리자가 줄을 고침(선생님 2026-11-30 「문의 들어오는 내용을 수정 가능하면」) ── 학번·이름 바꾸기(다른 학생에게 옮기기),
+// 기재 내용·학생 글 고치기, 줄 지우기. 활동·학생 문서를 그 자리에서 다시 짜 쓰고(올리기와 같은 길·잠금 — 반·번호·이름 확인도 다시 한다),
+// 고친 것은 활동의 rowFix 에 원래 줄과 함께 남긴다: 부서가 같은 파일을 다시 올려도 원래 줄이 그대로면 고친 것을 다시 입히고,
+// 부서가 그 줄을 고쳐 올렸으면 부서 것이 이긴다(그 고침은 사라진다). 고친 줄에는 원래 줄 지문 o 를 달아 둔다(다시 고치기·되돌리기).
+// srcHash = 고치기 전(엑셀 그대로)의 지문 — 다시 올렸을 때 「바뀜」 을 이걸로 가른다(고친 활동이 늘 바뀜으로 보이지 않게).
+// rowFix: [{ o: 원래 줄 지문, orig: 원래 줄, now?: 고친 줄(g·c·n·nm·b·s·x), del?: true, by, at }]
+const SGB_ROW_KEYS = ['g', 'c', 'n', 'nm', 'b', 's', 'x'];
+const sgbRowSig = r => `${r.g}-${r.c}-${r.n}|${String(r.nm || '').replace(/\s+/g, '')}|${sgbHash(JSON.stringify([r.b || '', r.s || '', r.x || []]))}`;
+const sgbRowPick = r => { const o = {}; for (const k of SGB_ROW_KEYS) if (r[k] != null && r[k] !== '') o[k] = r[k]; return o; };
+// 저장할 줄 모양 — 파서가 만드는 차례 그대로(g·c·n·nm·a·b·s·x·i), 고친 줄만 o
+function sgbRowMake(f, a, i, o){
+  const r = { g: f.g, c: f.c, n: f.n, nm: f.nm || '', a };
+  if (f.b) r.b = f.b;
+  if (f.s) r.s = f.s;
+  if (f.x && f.x.some(Boolean)) r.x = f.x;
+  r.i = i;
+  if (o) r.o = o;
+  return r;
+}
+// 건수·반별 건수·지문을 줄에 맞춰 다시(지문은 파서와 같은 식)
+function sgbActRecount(a, rows){
+  const byClass = {};
+  for (const r of rows){ const k = r.g + '-' + r.c; byClass[k] = (byClass[k] || 0) + 1; }
+  return { ...a, count: rows.length, byClass,
+    hash: sgbHash(JSON.stringify([a.title, a.dept, a.area, a.path, a.note, a.tags, a.body, a.self, a.extra, rows])) + '.' + rows.length };
+}
+// 고침을 줄에 입힌다 — 원래 줄(지문)이 그대로 있는 것만. 돌려줌: { rows, fix(입힌 것만) }
+function sgbApplyRowFix(rows, rowFix){
+  if (!rowFix?.length) return { rows, fix: [] };
+  const by = new Map(rowFix.map(f => [f.o, f])), used = new Set(), out = [];
+  for (const r of rows){
+    const sig = sgbRowSig(r), f = by.get(sig);
+    if (!f || used.has(sig)){ out.push(r); continue; }
+    used.add(sig);
+    if (!f.del) out.push(sgbRowMake(f.now, r.a, r.i, sig));
+  }
+  return { rows: out, fix: rowFix.filter(f => used.has(f.o)) };
+}
+// 올릴 때 — 도장(sgbStamp)으로 옛 활동의 rowFix 를 받은 활동마다 다시 입힌다(새 parsed 를 돌려준다 — 실패 뒤 다시 올려도 두 번 입히지 않게)
+function sgbRowFixUpload(parsed){
+  const actRows = new Map(parsed.actRows);
+  const activities = parsed.activities.map(a => {
+    if (!a.rowFix?.length) return a;
+    const { rowFix, srcHash, ...rest } = a;
+    const { rows, fix } = sgbApplyRowFix(actRows.get(a.id) || [], rowFix);
+    if (!fix.length) return rest;
+    actRows.set(a.id, rows);
+    return { ...sgbActRecount(rest, rows), srcHash: a.hash, rowFix: fix };
+  });
+  return { ...parsed, activities, actRows };
+}
+// 한 줄 고치기 — change: { del: true } | { reset: true } | { restore: 지문 }(지운 줄 되살리기) | { g, c, n, nm, b, s }
+// 돌려줌: { rows, rowFix }. 원래 줄과 같아지면 고침에서 빠진다.
+function sgbRowEdit(rows, r, change, rowFix = [], stamp = {}){
+  const fixes = rowFix.slice();
+  if (change.restore){
+    const f = fixes.find(x => x.o === change.restore && x.del);
+    if (!f) return { rows, rowFix };
+    const back = sgbRowMake(f.orig, change.a ?? rows[0]?.a, f.orig.i ?? 0);
+    return { rows: [...rows, back].sort((p, q) => (p.i ?? 0) - (q.i ?? 0)), rowFix: fixes.filter(x => x !== f) };
+  }
+  const at = rows.indexOf(r);
+  if (at < 0) return { rows, rowFix };
+  const sig = r.o || sgbRowSig(r);
+  const old = fixes.find(x => x.o === sig);
+  const orig = old?.orig || { ...sgbRowPick(r), i: r.i };
+  const rest = fixes.filter(x => x !== old);
+  const next = rows.slice();
+  if (change.reset){ next[at] = sgbRowMake(orig, r.a, r.i); return { rows: next, rowFix: rest }; }
+  if (change.del){ next.splice(at, 1); return { rows: next, rowFix: [...rest, { o: sig, orig, del: true, ...stamp }] }; }
+  const now = sgbRowPick({ ...sgbRowPick(r), ...change });
+  if (sgbRowSig(now) === sig){ next[at] = sgbRowMake(orig, r.a, r.i); return { rows: next, rowFix: rest }; }
+  next[at] = sgbRowMake(now, r.a, r.i, sig);
+  return { rows: next, rowFix: [...rest, { o: sig, orig, now, ...stamp }] };
 }
 
 // ── 추가·수정 꼬리표 ── 부서가 바로 올리니 '뭐가 새로 들어왔나' 를 앱이 알려 준다(예전엔 시트 이름의 차수로).
@@ -2696,7 +2790,7 @@ function rowMis(m, borrowed){
   return `<div class="row-mis">⚠ 확인 필요 · 원 자료 「<span class="nw">${esc(sgbMisKey(m))}</span> ${esc(m.nm)}」${borrowed ? ' — 이름이 같아 여기에도'
     : m.expect ? ` · 편성표의 이 번호는 ${esc(m.expect)}` : ' · 편성표에 없는 번호'}</div>`;
 }
-function itemCard(a, it, { who = null, mis = null, to = false } = {}){
+function itemCard(a, it, { who = null, mis = null, to = false, edit = false } = {}){
   const ses = sessionsOf(a, it);
   const inSes = new Set(ses ? ses.cols : []);
   const ex = (it.x || []).map((v, j) => v && !inSes.has(j) ? `<dt>${esc((a.extra || [])[j] || '')}</dt><dd>${esc(v)}</dd>` : '').join('');
@@ -2708,10 +2802,11 @@ function itemCard(a, it, { who = null, mis = null, to = false } = {}){
   const head = who
     ? `<div class="who"><span class="num">${esc(who.g)}-${esc(who.c)}-${esc(who.n)}</span><span class="nm">${esc(who.nm)}</span>
         ${mis && mis.moved ? `<span class="moved-tag">${esc(mis.kind || '학적 변동')}${mis.date ? ' ' + esc(mis.date) : ''}</span>` : ''}
-        ${mis && !mis.moved ? `<span class="mis">⚠ ${esc(mis.why)}${mis.expect ? ` · 명렬: ${esc(mis.expect)}` : ''}${mis.hint ? ` · 이 이름은 ${esc(mis.hint)}` : ''}</span>` : ''}</div>`
+        ${mis && !mis.moved ? `<span class="mis">⚠ ${esc(mis.why)}${mis.expect ? ` · 명렬: ${esc(mis.expect)}` : ''}${mis.hint ? ` · 이 이름은 ${esc(mis.hint)}` : ''}</span>` : ''}
+        ${edit && it.o ? '<span class="row-fixed" title="관리자가 고친 줄">✏ 고침</span>' : ''}${edit ? `<button type="button" class="btn line row-ed" data-i="${esc(it.i)}">✏ 고치기</button>` : ''}</div>`
     : `<div class="card-h"><span class="t">${titleHtml(a)}${freshHtml(a)}</span><span class="d">${esc(a.dept)}${roundTxt(a) ? ' · ' + roundTxt(a) : ''}</span></div>
        ${a.area ? `<div class="where">${esc(a.area)}</div>` : ''}${noteHtml(a, 1)}${it._mis ? misNote(it._mis, it._borrow) : ''}`;
-  return `<div class="card" data-a="${esc(a.id)}" data-b="${it.b ? esc(it.b) : ''}">${head}${body}${sesHtml}${ex ? `<dl class="ex">${ex}</dl>` : ''}${self}</div>`;
+  return `<div class="card" data-a="${esc(a.id)}"${it.i != null ? ` data-i="${esc(it.i)}"` : ''} data-b="${it.b ? esc(it.b) : ''}">${head}${body}${sesHtml}${ex ? `<dl class="ex">${ex}</dl>` : ''}${self}</div>`;
 }
 
 // ── 학생별: 반 | 명단 | 상세 ──
@@ -3071,7 +3166,7 @@ async function renderAct(){
 }
 // 봉사 활동은 활동별에서도 학생별처럼 나이스 칸 차례 표로 — 맨 앞에 학번·이름. 학생마다 회차를 한 줄씩 풀고
 // (프로젝트 봉사는 한 칸에 회차가 줄바꿈으로 든다) 학번·이름은 그 학생 첫 줄에만 걸친다. 시간 누계는 없다(학생별 표에만).
-function volActTable(a, list, mm){
+function volActTable(a, list, mm, edit = false){
   const keys = ['start', 'end', 'area', 'content', 'type', 'place', 'hours'];
   const body = list.map(r => {
     const vr = sgbVolunteerRows([r], () => a);
@@ -3081,7 +3176,7 @@ function volActTable(a, list, mm){
     const tag = mis ? (mis.moved ? ` <span class="moved-tag">${esc(mis.kind || '학적 변동')}</span>`
       : ` <span class="mis" title="${esc(mis.why)}${mis.expect ? ' · 명렬: ' + esc(mis.expect) : ''}">⚠</span>`) : '';
     return vr.map((v, i) => `<tr${i === 0 ? ' class="who-first"' : ''}>${i === 0 ? `<td class="c-hak" rowspan="${vr.length}" data-cp="${hak}">${hak}</td>
-        <td class="c-nm" rowspan="${vr.length}"${r.nm ? ` data-cp="${esc(r.nm)}"` : ''}>${esc(r.nm)}${tag}</td>` : ''}${keys.map(k =>
+        <td class="c-nm" rowspan="${vr.length}"${r.nm ? ` data-cp="${esc(r.nm)}"` : ''}>${esc(r.nm)}${tag}${edit ? `${r.o ? ' <span class="row-fixed ic" title="관리자가 고친 줄"></span>' : ''}<button type="button" class="btn line row-ed ic" data-i="${esc(r.i)}" aria-label="이 줄 고치기" title="이 줄 고치기"></button>` : ''}</td>` : ''}${keys.map(k =>
         `<td class="c-${k}"${v[k] ? ` data-cp="${esc(v[k])}"` : ''}>${esc(v[k])}</td>`).join('')}</tr>`).join('');
   }).join('');
   // 시간 누계는 뺀다 — 한 활동 안의 누계라 학생의 실제 누계가 아니다(선생님 요청 2026-10-28). 누계는 학생별 표에만
@@ -3107,20 +3202,32 @@ async function renderActOut(){
     ${noteHtml(a)}
     <div class="where">시트: ${esc(a.sheet)}${a.file ? ' · 파일: ' + esc(a.file) : ''}</div>
     ${a.since || a.upd ? `<div class="where" id="actWhen">${a.since ? '처음 올림 ' + esc(fmtAt(a.since)) : ''}${a.upd && a.upd !== a.since ? (a.since ? ' · ' : '') + '마지막 수정 ' + esc(fmtAt(a.upd)) : ''}${a.by ? ' · 올린 사람 ' + esc(whoTxt(a.by)) : ''}</div>` : ''}
+    ${isAdmin() && (a.rowFix || []).length ? `<div class="where row-fixes" id="rowFixes">✏ 관리자가 고친 줄 ${a.rowFix.filter(f => !f.del).length}개${
+      a.rowFix.some(f => f.del) ? ` · 지운 줄: ${a.rowFix.filter(f => f.del).map(f => `<span class="nw">${esc(`${f.orig.g}-${f.orig.c}-${f.orig.n} ${f.orig.nm || ''}`.trim())}
+        <button type="button" class="btn line" data-restore="${esc(f.o)}">되돌리기</button></span>`).join(' ')}` : ''}</div>` : ''}
     <div class="bar">${grades.length > 1 ? `<div class="seg" id="selAG"><button type="button" data-g="all" class="${all ? 'on' : ''}">전체</button>${grades.map(g => `<button type="button" data-g="${g}" class="${g === st.ag ? 'on' : ''}">${g}학년</button>`).join('')}</div>` : ''}</div>
     <div class="counts" id="actChips"><button type="button" class="chip${!st.ac || all ? ' on' : ''}" data-c="">${all ? '전체 학년' : esc(st.ag) + '학년 전체'} <b>${total}</b></button>${counts.map(([k, n]) =>
       `<button type="button" class="chip${k.split('-')[1] === st.ac ? ' on' : ''}" data-c="${esc(k.split('-')[1])}">${esc(k.split('-')[1])}반 <b>${n}</b></button>`).join('')}</div>
     <div id="actRows"><div class="empty">불러오는 중…</div></div>
   </div>`;
   if ($('selAG')) $('selAG').onclick = e => { const b = e.target.closest('button'); if (!b) return; st.ag = b.dataset.g; st.ac = ''; save(); renderActOut(); };
+  if ($('rowFixes')) $('rowFixes').onclick = e => { const b = e.target.closest('[data-restore]'); if (b) rowRestore(a, b.dataset.restore, b); };
   let rows;
   const drawRows = () => {
     const list = rows.filter(r => all || !st.ac || String(r.c) === st.ac).sort((x, y) => x.g - y.g || x.c - y.c || x.n - y.n);
     const mm = misMap();
     if (!list.length){ $('actRows').innerHTML = '<div class="empty">이 반에는 없습니다.</div>'; return; }
-    $('actRows').innerHTML = sgbIsVolunteer(a) ? volActTable(a, list, mm)
-      : list.map(r => itemCard(a, r, { who: r, mis: mm.get(misKey(a.id, r)) })).join('');
+    const edit = isAdmin();
+    $('actRows').innerHTML = sgbIsVolunteer(a) ? volActTable(a, list, mm, edit)
+      : list.map(r => itemCard(a, r, { who: r, mis: mm.get(misKey(a.id, r)), edit })).join('');
   };
+  // 관리자 — 줄 고치기(카드 머리 · 봉사 표의 이름 칸)
+  $('actRows').addEventListener('click', e => {
+    const b = e.target.closest('.row-ed'); if (!b || !rows) return;
+    e.stopPropagation();
+    const r = rows.find(x => String(x.i) === b.dataset.i); if (!r) return;
+    rowEditOpen(b.closest('.card') || b.closest('.neis-wrap'), a, r);
+  });
   $('actChips').onclick = e => {
     const b = e.target.closest('.chip'); if (!b) return;
     st.ac = b.dataset.c; save();
@@ -3142,7 +3249,15 @@ function misMap(){
   for (const x of META?.mismatch || []) m.set(misKey(x.a, x), x);
   return m;
 }
+// 확인 필요 줄의 바로 고치기 단추(관리자) — 이 이름의 학생(같은 학년)으로 옮기기 · 이 번호의 명렬 이름으로 · 활동별에서 직접
+function chkFixBtns(m){
+  const to = sgbHintKeys(m).map(k => `<button type="button" class="btn line" data-to="${esc(k)}">→ ${esc(k)} ${esc(m.nm)}(으)로 옮기기</button>`);
+  if (m.expect) to.push(`<button type="button" class="btn line" data-nm="1">이름을 「${esc(m.expect)}」(으)로</button>`);
+  to.push('<button type="button" class="btn line" data-go="1">활동별에서 보기</button>');
+  return to.join(' ');
+}
 function renderChk(){
+  const adm = isAdmin();
   const all = META.mismatch || [];
   const list = all.filter(m => !m.moved), moved = all.filter(m => m.moved);
   if (!list.length){ $('body').innerHTML = '<div class="empty">반·번호·이름이 어긋난 줄이 없습니다.</div>'; return; }
@@ -3150,15 +3265,32 @@ function renderChk(){
   for (const m of list) (bySheet.get(m.sheet) || bySheet.set(m.sheet, []).get(m.sheet)).push(m);
   $('body').innerHTML = `<div class="sch-wrap"><div class="sheet">
     <div class="card-h"><span class="t" style="font-size:20px;">⚠ 반·번호·이름 확인</span><span class="d">${list.length}건 · 학교 명렬과 맞대 봄(올릴 때)</span></div>
-    <div class="where">시트마다 모았습니다. 그 시트를 낸 부서에 고쳐 달라고 알려 주세요. 고친 파일을 다시 올리면 사라집니다.</div>
+    <div class="where">시트마다 모았습니다. 그 시트를 낸 부서에 고쳐 달라고 알려 주세요. 고친 파일을 다시 올리면 사라집니다.${adm
+      ? '<br><b>관리자</b> — 줄마다 바로 고칠 수 있습니다(맞는 학생으로 옮기기 · 명렬 이름으로 · 활동별에서 직접). 고친 것은 부서가 같은 파일을 다시 올려도 남습니다.' : ''}</div>
     ${[...bySheet].map(([sheet, ms]) => `<div class="grp">${esc(sheet)}<span>${ms.length}건</span></div>
-      <div class="tblwrap" style="margin-top:0;"><table class="sch chk"><thead><tr><th>학년-반-번호</th><th class="long">엑셀의 이름</th><th class="long">명렬의 이름</th><th class="long">내용</th></tr></thead>
+      <div class="tblwrap" style="margin-top:0;"><table class="sch chk"><thead><tr><th>학년-반-번호</th><th class="long">엑셀의 이름</th><th class="long">명렬의 이름</th><th class="long">내용</th>${adm ? '<th class="long">고치기</th>' : ''}</tr></thead>
       <tbody>${ms.map(m => `<tr><td>${m.g}-${m.c}-${m.n}</td><td class="long"><b>${esc(m.nm)}</b></td><td class="long">${esc(m.expect || '—')}</td>
-        <td class="long">${esc(m.why)}${m.hint ? ` · 명렬에서 「${esc(m.nm)}」은 ${esc(m.hint)}` : ''}</td></tr>`).join('')}</tbody></table></div>`).join('')}
+        <td class="long">${esc(m.why)}${m.hint ? ` · 명렬에서 「${esc(m.nm)}」은 ${esc(m.hint)}` : ''}</td>${adm ? `<td class="long chk-fix" data-m="${list.indexOf(m)}">${chkFixBtns(m)}</td>` : ''}</tr>`).join('')}</tbody></table></div>`).join('')}
     ${moved.length ? `<div class="grp">학적 변동(전출·자퇴) — 확인할 필요 없음<span>${new Set(moved.map(m => m.g + '|' + m.nm)).size}명 · ${moved.length}건</span></div>
       <div class="where moved-list">${[...new Map(moved.map(m => [m.g + '|' + m.nm, m])).values()].map(m =>
         `${m.g}-${m.c}-${m.n} ${esc(m.nm)}${m.kind ? ' · ' + esc(m.kind) : ''}${m.date ? ' ' + esc(m.date) : ''}`).join('<br>')}</div>` : ''}
   </div></div>`;
+  if (!adm) return;
+  $('body').querySelectorAll('.chk-fix').forEach(td => { td.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const m = list[+td.dataset.m]; if (!m) return;
+    if (b.dataset.go){ Object.assign(st, { view: 'act', act: m.a, ag: String(m.g), ac: String(m.c) }); save(); render(); return; }
+    let change, label;
+    const from = `${m.g}-${m.c}-${m.n} ${m.nm}`;
+    if (b.dataset.to){ const [g, c, n] = b.dataset.to.split('-').map(Number); change = { g, c, n, nm: bookName(g, c, n) || m.nm }; label = `${from} 줄 → ${b.dataset.to} ${change.nm}`; }
+    else { change = { nm: m.expect }; label = `${from} 줄 이름 → ${m.expect}`; }
+    td.querySelectorAll('button').forEach(x => { x.disabled = true; });
+    try {
+      await adminRowSave(m.a, rows => rows.find(r => r.g === m.g && r.c === m.c && r.n === m.n && nnName(r.nm) === nnName(m.nm)), change, label,
+        t => { b.textContent = t; });
+      await afterRowFix(); toast('고쳤습니다');
+    } catch (err) { toast('실패: ' + (err.message || err)); render(); }
+  }; });
 }
 
 // ── 창체 일정 ──
@@ -4528,13 +4660,14 @@ async function doUpload(){
     const c2 = { added: cmp.added.filter(x => !swapCur.has(x.cur)), same: cmp.same,
       changed: [...cmp.changed.filter(x => !skipCur.has(x.cur)), ...swap.map(l => ({ kind: 'act', cur: l.cur, old: l.old }))] };
     sgbStamp(c2, me(), new Date().toISOString());
+    const p3 = sgbRowFixUpload(p2);            // 관리자가 고친 줄 — 원래 줄이 그대로인 것은 다시 입힌다
     // 차례 — 이름이 바뀐 짝은 옛 자리에(목록 끝으로 밀리지 않게)
     const ren = new Map([...c2.changed, ...c2.same].filter(x => x.old.id !== x.cur.id).map(x => [x.old.id, x.cur.id]));
     const order = (cmp.old?.order || [...(cmp.old?.activities || []), ...(cmp.old?.schedules || [])].map(a => a.id)).map(id => ren.get(id) || id);
     const skipIds = new Set(skip.map(x => x.cur.id));
     const forms2 = Object.fromEntries(Object.entries(forms || {}).filter(([id]) => !skipIds.has(id)));
     const t = a => a.title || a.sheet;
-    const res = await sgbCommit({ parsed: p2, keep, forms: forms2, order, file, roster, changed, metaAt,
+    const res = await sgbCommit({ parsed: p3, keep, forms: forms2, order, file, roster, changed, metaAt,
       log: { file, added: c2.added.map(x => t(x.cur)), changed: c2.changed.map(x => t(x.cur)), removed: gone.map(x => t(x.old)), skipped: skip.map(x => t(x.cur)) } },
       txt => { msg.textContent = txt; });
     _pending = null;
@@ -4676,6 +4809,98 @@ async function adminEditSave(a, ed, reset){
 }
 // 목록 문서만 고친다 — 올리기와 같은 잠금 안에서 새로 읽어 고쳐 쓴다(그 사이 올린 것을 덮지 않게 — sgbMetaPatchCore)
 const metaPatch = (fn, log) => sgbMetaPatchCore(sgbIo(), fn, log);
+
+// 줄 고치기(관리자만 — 화면) — 목록·그 활동의 줄을 새로 읽어 고친 뒤 활동·학생 문서를 다시 짜서 쓴다(관리에서 지우기와 같은 길·잠금).
+// pick: 줄 고르기(rows → row), change: sgbRowEdit 의 change, label: 기록에 남길 말
+async function adminRowSave(aId, pick, change, label, say = () => {}){
+  if (!isAdmin()) throw new Error('관리자만 고칠 수 있습니다');
+  const io = sgbIo();
+  const raw = await io.get(SGB_META);
+  const a = (raw?.activities || []).find(x => x.id === aId);
+  if (!a) throw new Error('그 사이 지워진 활동입니다 — 새로고침해 주세요');
+  say('줄 읽는 중…');
+  const rows = await sgbLoadRows(io, a);
+  const r = change.restore ? null : pick(rows);
+  if (!change.restore && !r) throw new Error('그 줄을 찾지 못했습니다 — 그 사이 다시 올라왔을 수 있습니다. 새로고침해 주세요');
+  const ed = sgbRowEdit(rows, r, { a: a.id, ...change }, a.rowFix || [], { by: io.me, at: sgbIso(io.now()) });
+  const { parts, rowFix, srcHash, ...base } = a;
+  const src = srcHash || a.hash;
+  const act = { ...sgbActRecount(base, ed.rows), upd: sgbIso(io.now()) };
+  if (ed.rowFix.length){ act.srcHash = src; act.rowFix = ed.rowFix; }
+  const form = await io.get(sgbFmtPath(a));
+  const keep = [...(raw.activities || []).filter(x => x.id !== aId).map(old => ({ kind: 'act', old })),
+    ...(raw.schedules || []).map(old => ({ kind: 'sch', old }))];
+  return sgbCommit({ parsed: { activities: [act], schedules: [], actRows: new Map([[a.id, ed.rows]]), students: [], skipped: [] },
+    keep, forms: form ? { [a.id]: form } : {}, order: raw.order || [], metaAt: raw.at || null,
+    log: { fixed: `${(a.fix?.title || a.title)} — ${label}` } }, say);
+}
+// 명렬(편성표)의 이름 — 학년-반-번호로
+const bookName = (g, c, n) => (BOOK.find(x => +x.grade === +g && +x.room === +c && +x.num === +n)?.name || '').trim();
+const nnName = v => String(v || '').replace(/\s+/g, '');
+// 고친 뒤 — 캐시를 비우고 지금 화면을 다시
+async function afterRowFix(){ actCache.clear(); stuCache.clear(); await loadMeta(); render(); }
+// 활동별 카드 아래 고치기 칸
+function rowEditOpen(card, a, r){
+  document.querySelectorAll('.row-edit').forEach(x => x.remove());
+  const f = (a.rowFix || []).find(x => x.o === r.o);
+  const box = document.createElement('div');
+  box.className = 'row-edit';
+  const origTxt = f ? `원래 줄: ${f.orig.g}-${f.orig.c}-${f.orig.n} ${f.orig.nm || ''}${(f.orig.b || '') !== (r.b || '') ? ' · 기재 내용 고침' : ''}${(f.orig.s || '') !== (r.s || '') ? ' · 학생 글 고침' : ''}` : '';
+  box.innerHTML = `<div class="re-row"><label><span>학년-반-번호</span><input id="reKey" value="${r.g}-${r.c}-${r.n}" inputmode="numeric" placeholder="1-3-5 또는 10305"></label>
+      <label><span>이름</span><input id="reNm" value="${esc(r.nm || '')}"></label><span class="d" id="reBook"></span></div>
+    ${a.body || r.b ? `<label class="re-long"><span>${esc(a.body || '기재 내용')}</span><textarea id="reB" rows="5">${esc(r.b || '')}</textarea></label>` : ''}
+    ${a.self || r.s ? `<label class="re-long"><span>${esc(a.self || '학생 글')}</span><textarea id="reS" rows="3">${esc(r.s || '')}</textarea></label>` : ''}
+    ${origTxt ? `<div class="d">✏ ${esc(origTxt)}</div>` : ''}
+    <div class="row"><button type="button" class="btn pri" id="reSave">저장</button>
+      <button type="button" class="btn" id="reDel">🗑 이 줄 지우기</button>
+      ${f ? '<button type="button" class="btn" id="reReset">원래대로</button>' : ''}
+      <button type="button" class="btn" id="reCancel">취소</button><span id="reMsg"></span></div>
+    <div class="d">고친 것은 부서가 같은 파일을 다시 올려도 남습니다(부서가 이 줄을 고쳐 올리면 부서 것으로 바뀝니다).</div>`;
+  card.after(box);
+  const parseKey = v => { const s = String(v).trim(), m = s.match(/^(\d)\s*[-.\s]\s*(\d{1,2})\s*[-.\s]\s*(\d{1,2})$/) || s.match(/^(\d)(\d{2})(\d{2})$/);
+    return m ? { g: +m[1], c: +m[2], n: +m[3] } : null; };
+  const showBook = (fill) => { const k = parseKey($('reKey').value), nm = k ? bookName(k.g, k.c, k.n) : '';
+    $('reBook').textContent = !k ? '학년-반-번호를 확인하세요' : nm ? `명렬: ${nm}` : '명렬에 없는 번호';
+    if (fill && nm) $('reNm').value = nm; };
+  showBook(false);
+  $('reKey').oninput = () => showBook(true);
+  const msg = $('reMsg'), btns = [...box.querySelectorAll('button')];
+  const go = async (change, label) => {
+    btns.forEach(b => { b.disabled = true; });
+    try {
+      await adminRowSave(a.id, rows => rows.find(x => x.i === r.i && sgbRowSig(x) === sgbRowSig(r)), change, label, t => { msg.textContent = t; });
+      await afterRowFix();
+      toast('고쳤습니다');
+    } catch (err) {
+      msg.innerHTML = `<span class="err">실패: ${esc(err.message || err)}</span>`;
+      btns.forEach(b => { b.disabled = false; });
+    }
+  };
+  const who = `${r.g}-${r.c}-${r.n} ${r.nm || ''}`.trim();
+  $('reCancel').onclick = () => box.remove();
+  $('reDel').onclick = () => { if (confirm(`${who} 줄을 이 활동에서 지웁니다 — 학생별 화면에서도 빠집니다.\n(나중에 「지운 줄」에서 되돌릴 수 있습니다)\n계속할까요?`)) go({ del: true }, `${who} 줄 지움`); };
+  if ($('reReset')) $('reReset').onclick = () => go({ reset: true }, `${who} 줄 원래대로`);
+  $('reSave').onclick = () => {
+    const k = parseKey($('reKey').value), nm = $('reNm').value.trim();
+    if (!k || k.g < 1 || k.g > 3){ msg.innerHTML = '<span class="err">학년-반-번호를 확인하세요(예: 1-3-5)</span>'; return; }
+    if (!nm){ msg.innerHTML = '<span class="err">이름을 적어 주세요</span>'; return; }
+    const ch = { ...k, nm };
+    if ($('reB')) ch.b = $('reB').value.replace(/\r/g, '').trim();
+    if ($('reS')) ch.s = $('reS').value.replace(/\r/g, '').trim();
+    if (!ch.b && !ch.s && !(r.x || []).some(Boolean)){ msg.innerHTML = '<span class="err">내용이 모두 비었습니다 — 지우려면 「이 줄 지우기」</span>'; return; }
+    const moved = k.g !== r.g || k.c !== r.c || k.n !== r.n || nnName(nm) !== nnName(r.nm);
+    go(ch, `${who} 줄 고침${moved ? ` → ${k.g}-${k.c}-${k.n} ${nm}` : ''}`);
+  };
+}
+// 지운 줄 되살리기
+async function rowRestore(a, sig, btn){
+  const f = (a.rowFix || []).find(x => x.o === sig);
+  btn.disabled = true;
+  try {
+    await adminRowSave(a.id, null, { restore: sig }, `${f ? `${f.orig.g}-${f.orig.c}-${f.orig.n} ${f.orig.nm || ''}`.trim() : ''} 줄 되살림`, t => { btn.textContent = t; });
+    await afterRowFix(); toast('되살렸습니다');
+  } catch (err) { btn.disabled = false; btn.textContent = '되돌리기'; toast('실패: ' + (err.message || err)); }
+}
 
 // ── 시작 ──
 if (SOLO){
