@@ -156,7 +156,7 @@ const FILE2 = await xlsxFile('sgb-5.xlsx', { dropOfficers: true, robotText: '로
 // ── 1. 해석 (페이지의 순수 함수 블록을 그대로) ──
 console.log('\n[해석]');
 const code = HTML.match(/<script id="sgbParser">([\s\S]*?)<\/script>/)[1];
-const P = new Function(code + ';return { sgbParseBook, sgbBuildDocs, sgbBookToSheets, sgbSheetInfo, sgbCompare, sgbMerge, sgbFormOf, sgbExportPlan, sgbRowHeight, sgbVolunteerRows, sgbMismatches, sgbOddSheets, sgbActKey, sgbStamp, sgbLookalikes, sgbApplyFix, sgbFresh, sgbRosterView, sgbMisFor, sgbAreaTags, sgbNeisBytes, sgbNeisLimit, sgbDiff, sgbUsed, sgbRowEdit, sgbApplyRowFix, sgbRowFixUpload, sgbRowSig, sgbActRecount, sgbRowUpd, sgbRowUpdUpload, sgbFreshRow };')();
+const P = new Function(code + ';return { sgbParseBook, sgbBuildDocs, sgbBookToSheets, sgbSheetInfo, sgbCompare, sgbMerge, sgbFormOf, sgbExportPlan, sgbRowHeight, sgbVolunteerRows, sgbMismatches, sgbOddSheets, sgbActKey, sgbStamp, sgbLookalikes, sgbApplyFix, sgbFresh, sgbRosterView, sgbMisFor, sgbAreaTags, sgbNeisBytes, sgbNeisLimit, sgbDiff, sgbUsed, sgbRowEdit, sgbApplyRowFix, sgbRowFixUpload, sgbRowSig, sgbActRecount, sgbRowUpd, sgbRowUpdUpload, sgbFreshRow, sgbHomeAt, sgbHomeActs, sgbHomeStus };')();
 const wb1 = XLSX.read(fs.readFileSync(FILE1), { type: 'buffer' });
 const parsed = P.sgbParseBook(P.sgbBookToSheets(XLSX, wb1));
 const act = t => parsed.activities.find(a => a.sheet.includes(t));
@@ -787,6 +787,24 @@ console.log('\n[학생 기준 수정 꼬리표]');
     && F(a, { u: d(10) }, '1-1-2', { 'z@1-1-3': d(10) }, now) === 'mod');
 }
 
+// ── 첫 화면(안내판) 새 소식 ── 선생님 2026-12-01 「최근」 은 둘 다 — 지난번에 본 뒤(새) + 최근 7일
+console.log('\n[첫 화면 새 소식]');
+{
+  const now = Date.parse('2026-12-01T09:00:00Z'), d = n => new Date(now - n * 864e5).toISOString(), prev = d(3);
+  const A = (id, since, upd) => ({ id, since, upd });
+  const r = P.sgbHomeActs([A('old', d(30), d(10)), A('wk', d(5), d(5)), A('mod', d(40), d(1)), A('far', d(20), d(20)), A('none'), A('pre', d(9), d(9))], prev, now);
+  check('최근 7일 안이거나 지난번 뒤 바뀐 활동만, 최근 것부터 · 7일 지난 것 · 날짜 없는 옛 기록은 빠진다', r.map(x => x.a.id).join() === 'mod,wk', r.map(x => x.a.id));
+  check('— 지난번(3일 전) 뒤 바뀐 것만 「새」, 처음 올림·수정을 가른다', r[0].isNew && !r[1].isNew && r[0].kind === 'mod' && r[1].kind === 'new', r);
+  const r2 = P.sgbHomeActs([A('x', d(12), d(12))], d(15), now);
+  check('— 7일이 지났어도 지난번 뒤에 바뀌었으면 「새」 로 보인다', r2.length === 1 && r2[0].isNew, r2);
+  check('— 처음 연 기기(지난번 없음)는 「새」 없이 7일만', P.sgbHomeActs([A('y', d(1), d(1)), A('z', d(9), d(9))], '', now).map(x => `${x.a.id}${x.isNew}`).join() === 'yfalse');
+  const docs = [{ key: '1-1-3', n: 3, nm: '가', items: [{ a: 'p', u: d(5) }, { a: 'q' }] }, { key: '1-1-1', n: 1, nm: '나', items: [{ a: 'p', u: d(1) }, { a: 'q', u: d(2) }] },
+    { key: '1-1-2', n: 2, nm: '다', items: [{ a: 'p', u: d(20) }, { a: 'q' }] }, { key: '1-1-4', n: 4, nm: '라', items: [] }];
+  const st = P.sgbHomeStus(docs, prev, now);
+  check('우리 반 바뀐 학생 — 줄이 바뀐 때(u)로, 지난번 뒤 바뀐 학생 먼저 · 그다음 번호 차례, 7일 지난 학생은 빠진다',
+    st.map(x => `${x.key}${x.isNew ? '새' : ''}`).join() === '1-1-1새,1-1-3' && st[0].acts.join() === 'p,q', st);
+}
+
 // ── 2-3d. 추가·수정 꼬리표 ── 7일은 모두에게, 그 뒤에는 안 본 선생님에게 볼 때까지
 console.log('\n[추가·수정 꼬리표]');
 {
@@ -938,7 +956,7 @@ const STUB = {
 };
 const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
 let STORE = {};   // 문맥이 바뀌어도(다른 사람으로 열어도) 같은 Firestore 를 보게
-async function openAs(email, { width = 1100, blockExcel = false, share = false, framed = false, mobile = false } = {}) {
+async function openAs(email, { width = 1100, blockExcel = false, share = false, framed = false, mobile = false, home = false } = {}) {
   const ctx = await b.newContext({ viewport: { width, height: 900 }, ...(mobile ? { isMobile: true, hasTouch: true } : {}) });
   await ctx.route(ORIGIN + '/test/saenggibu.html*', r => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: HTML }));
   await ctx.route(ORIGIN + '/test/favicon-32.png', r => r.fulfill({ status: 404, body: '' }));
@@ -983,7 +1001,18 @@ async function openAs(email, { width = 1100, blockExcel = false, share = false, 
   page.on('pageerror', e => errors.push(e.message));
   await page.goto(ORIGIN + (framed ? '/test/sgb-parent.html' : '/test/saenggibu.html?in=1'));
   page.errors = errors;
+  if (!home) await skipHome(page, framed);
   return page;
+}
+// 첫 화면(안내판, 2026-12-01) — 열면 먼저 뜬다. 안내판을 보는 검사(home: true)가 아니면 예전처럼 지난번 곳(「이어서 보기」)이나
+// 학생별(「학생별로 보기」 — 처음 연 기기)로 넘어간다. 자료가 없거나 로그인 전이면 안내판이 없다
+async function skipHome(page, framed){
+  const fr = framed ? await (await page.waitForSelector('#f')).contentFrame() : page;
+  const ok = await fr.waitForFunction(() => document.getElementById('home')
+    || (document.getElementById('body') && !/불러오는 중/.test(document.getElementById('body').textContent))
+    || getComputedStyle(document.getElementById('gate')).display !== 'none', null, { timeout: 8000 }).then(() => true).catch(() => false);
+  if (!ok || !(await fr.$('#home'))) return;
+  await fr.click(await fr.$('#home [data-go="resume"]') ? '#home [data-go="resume"]' : '#home [data-go="stu"]');
 }
 const keep = async page => { STORE = await page.evaluate(() => window.__FS__); };
 // 자료 문서 쓰기만 — 잠금(saenggibu/lock)·올린 기록(saenggibu/log)·덜 끝난 표시(saenggibu/dirty)는 빼고 센다
@@ -1837,6 +1866,92 @@ const adminDone = (p, word) => p.waitForFunction(w => { const a = document.getEl
     && !(await p.$(`#sActs [data-go="${rbId}"] .fresh`)), await txt(p, `#stuOut .card[data-a="${rbId}"] .card-h`));
   check('오류 없음(꼬리표)', p.errors.length === 0, p.errors);
   await p.context().close();
+}
+// 3-3h2 첫 화면(안내판, 선생님 2026-12-01) — 열 때마다 먼저: 새 소식(맨 위) · 시작 단추 · 지난번 보던 곳(누르면 감).
+// 담임은 우리 반 바뀐 학생, 부서·교과는 내가 올린 활동 · 내 활동 확인 필요, 관리자는 확인 필요 전체. 폰은 간단히
+{
+  const m = STORE['saenggibu/meta'];
+  const rb = m.activities.find(a => a.sheet.includes('로봇')), off = m.activities.find(a => a.sheet === '<자>생활(학생회 임원)');
+  const kimActs = m.activities.filter(a => a.by === KIM);
+  const roles0 = STORE['acl/gradeRoles'];
+  STORE['acl/gradeRoles'] = { managers: [], homerooms: { [KIM]: '1-1' } };   // 김 선생님 = 1학년 1반 담임(이 검사 동안만)
+  const p = await openAs(KIM, { home: true });
+  await p.waitForSelector('#home');
+  check('열면 안내판이 먼저 — 탭은 아무것도 고르지 않은 채, 학생 명단·활동 목록은 아직 없음',
+    !(await p.$('#views button.on')) && !(await p.$('#stus')) && !(await p.$('#acts')) && (await txt(p, '#home')).includes('새 소식'));
+  const acts = await p.$$eval('#hmActs [data-act]', bs => bs.map(b => b.dataset.act));
+  check('새 소식 — 최근 7일 안에 올라오거나 바뀐 활동(로봇 수정), 8일 전에 바뀐 것은 없음', acts.includes(rb.id) && !acts.includes(off.id)
+    && (await txt(p, `#hmActs [data-act="${rb.id}"]`)).includes('수정'), acts);
+  check('— 처음 연 기기라 「새」 없이 「최근 7일」 안내', !(await p.$('#hmActs .hm-item.new')) && (await txt(p, '.hm-news .hm-sub')).includes('최근 7일'));
+  await p.waitForSelector('#hmStus .hm-stu, #hmStus .hm-none', { timeout: 8000 }).catch(() => {});
+  const stus = await p.$$eval('#hmStus [data-stu]', bs => bs.map(b => b.dataset.stu));
+  check('담임 — 「우리 반(1학년 1반)에서 바뀐 학생」 은 자기 줄이 바뀐 1-1-1 만(1-1-2 는 없음)', stus.join() === '1-1-1'
+    && (await txt(p, '#hmStus h3')).includes('1학년 1반'), [stus, await txt(p, '#hmStus')]);
+  check('시작 단추 — 우리 반 보기(1학년 1반) · 학생별 · 활동별 · 우리 반 생기부' + (kimActs.length ? ' · 내 활동 보기' : ''),
+    (await txt(p, '[data-go="myclass"]')).includes('1학년 1반') && !!(await p.$('[data-go="stu"]')) && !!(await p.$('[data-go="act"]'))
+    && !!(await p.$('[data-go="cls"]')) && !!(await p.$('[data-go="myact"]')) === !!kimActs.length, kimActs.length);
+  check('— 이 선생님이 올린 활동 칸(' + kimActs.length + '개)', kimActs.length ? (await p.$$('#hmMine [data-act]')).length === Math.min(6, kimActs.length) : !(await p.$('#hmMine')));
+  check('처음 쓰는 기기 — 「이어서 보기」 대신 짧은 쓰임 안내', !(await p.$('[data-go="resume"]')) && (await txt(p, '#hmResume')).includes('처음이신가요'));
+  {
+    const [tab] = await Promise.all([p.context().waitForEvent('page', { timeout: 5000 }).catch(() => null), p.click('#hmResume [data-go="manual"]')]);
+    check('— 「📖 사용설명서 보기」 단추 → 설명서가 열리고(앱 밖이면 새 탭) 안내판은 그대로', !!tab && tab.url().includes('saenggibu-manual.html') && !!(await p.$('#home')), tab?.url());
+    if (tab) await tab.close();
+  }
+  await shot(p, '#home', '7-home');
+  await p.click('#hmStus [data-stu="1-1-1"]');
+  await p.waitForSelector('#stuOut .card');
+  check('바뀐 학생을 누르면 그 학생(1-1-1) 학생별 화면, 안내판은 닫힌다', !(await p.$('#home')) && (await p.getAttribute('#views button.on', 'data-view')) === 'stu'
+    && !!(await p.$('#stus .stu.on[data-n="1"]')));
+  // 다시 열면 — 안내판이 또 먼저, 지난번 보던 곳은 「이어서 보기」 를 눌러야 간다. 지난번 연 때보다 뒤에 바뀐 것은 「새」
+  await p.evaluate(at => localStorage.setItem('ynhs-sgb-visit', new Date(Date.parse(at) - 60000).toISOString()), rb.upd);
+  await p.reload();
+  await p.waitForSelector('#home');
+  check('다시 열어도 안내판 먼저(지난번 학생으로 저절로 가지 않음)', !(await p.$('#stuOut')) && (await txt(p, '#hmResume')).includes('1학년 1반 1번'), await txt(p, '#hmResume'));
+  check('— 지난번 연 뒤 바뀐 활동은 진하게 「새」, 그 전 것은 흐리게', !!(await p.$(`#hmActs .hm-item.new[data-act="${rb.id}"] .hm-new`))
+    && (await p.$$('#hmActs .hm-item:not(.new)')).length >= 0 && (await txt(p, '.hm-news .hm-sub')).includes('지난번'));
+  await p.waitForSelector('#hmStus .hm-stu', { timeout: 8000 }).catch(() => {});
+  check('— 우리 반 바뀐 학생에도 「새」', !!(await p.$('#hmStus .hm-stu.new[data-stu="1-1-1"]')));
+  await p.click('[data-go="resume"]');
+  await p.waitForSelector('#stuOut .card');
+  check('「이어서 보기」 → 지난번 학생(1-1-1)으로', (await p.getAttribute('#views button.on', 'data-view')) === 'stu' && !!(await p.$('#stus .stu.on[data-n="1"]')));
+  await p.reload();
+  await p.waitForSelector('#home');
+  await p.click('#views [data-view="act"]');
+  await p.waitForSelector('#acts .act');
+  check('위쪽 탭을 눌러도 안내판을 벗어난다', !(await p.$('#home')));
+  check('오류 없음(안내판)', p.errors.length === 0, p.errors);
+  await p.context().close();
+  // 부서·교과(담임 아님 · 올린 활동 없음) — 우리 반 칸·단추 없이 내가 올린 활동 · 내 활동 확인 필요
+  const q = await openAs('park@yeungnam.hs.kr', { home: true });
+  await q.waitForSelector('#home');
+  check('부서·교과 — 우리 반 칸 없음, 「내가 올린 활동」(아직 없음 안내) · 「내 활동 확인 필요」(없음)', !(await q.$('#hmStus')) && !(await q.$('[data-go="myclass"]'))
+    && (await txt(q, '#hmMine')).includes('아직 올린 활동이 없습니다') && (await txt(q, '#hmMis')).includes('내 활동 확인 필요') && (await txt(q, '#hmMis .hm-big')) === '없음');
+  await q.context().close();
+  // 관리자 — 확인 필요 전체
+  const nMis = (m.mismatch || []).filter(x => !x.moved).length;
+  const ad = await openAs(ADMIN, { home: true });
+  await ad.waitForSelector('#home');
+  check(`관리자 — 「확인 필요(전체)」 ${nMis}줄, 누르면 확인 필요`, (await txt(ad, '#hmMis h3')).includes('전체')
+    && (await txt(ad, '#hmMis .hm-big')) === (nMis ? `${nMis}줄` : '없음'), await txt(ad, '#hmMis'));
+  if (nMis){ await ad.click('#hmMis [data-go="chk"]'); await ad.waitForSelector('#views button.on[data-view="chk"]', { timeout: 8000 }).catch(() => {});
+    check('— 「확인 필요 보기」 → 확인 필요 화면', (await ad.getAttribute('#views button.on', 'data-view')) === 'chk'); }
+  await ad.context().close();
+  // 폰 — 간단히: 새 소식 한 줄 + 이어서 보기 자리 + 시작 단추, 가로로 넘치지 않음
+  const ph = await openAs(KIM, { home: true, mobile: true, width: 390 });
+  await ph.waitForSelector('#home.phone');
+  await ph.waitForSelector('#hmStuChip .hm-chip', { timeout: 8000 }).catch(() => {});
+  const line = await txt(ph, '#hmLine');
+  check('폰 — 새 소식 한 줄(바뀐 활동 · 우리 반 바뀐 학생), 큰 칸 목록은 없음', line.includes('바뀐 활동') && line.includes('우리 반 바뀐 학생 1명')
+    && !(await ph.$('#hmActs')) && !!(await ph.$('#home [data-go="myclass"]')), line);
+  check('— 가로로 넘치지 않음', await ph.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  await shot(ph, '#home', '7-home-phone');
+  await ph.click('#hmLine [data-go="recent"]');
+  await ph.waitForSelector('#acts .act');
+  check('— 「바뀐 활동」 을 누르면 활동별(최근 순) 맨 위 활동', (await ph.getAttribute('#views button.on', 'data-view')) === 'act'
+    && (await ph.getAttribute('#acts .act.on', 'data-id')) === (await ph.getAttribute('#acts .act', 'data-id')));
+  check('오류 없음(안내판 · 폰)', ph.errors.length === 0, ph.errors);
+  await ph.context().close();
+  if (roles0) STORE['acl/gradeRoles'] = roles0; else delete STORE['acl/gradeRoles'];
 }
 // 3-3i 관리자 줄 고치기(선생님 2026-11-30) — 확인 필요에서 바로 · 활동별 카드에서 고치기 · 다시 올려도 남고, 부서가 그 줄을 고치면 부서 것 ·
 // 지우기·되돌리기. 끝나면 가짜 서버를 처음대로 돌린다(뒤 검사가 보는 자료는 그대로)
@@ -3033,6 +3148,7 @@ console.log('\n[글자 크기]');
   check('— 끝(170% · 85%)에서는 더 가는 단추가 꺼진다', ends.nd === '170%' && ends.up && ends.nv === '85%' && ends.down, ends);
   const saved = await p.evaluate(() => JSON.parse(localStorage.getItem('ynhs-sgb-fs') || '{}'));
   await p.reload();
+  await skipHome(p);                              // 다시 열면 안내판 → 「이어서 보기」
   await p.waitForSelector(V, { state: 'attached', timeout: 8000 }).catch(() => {});
   const after = await p.evaluate(() => ({ v: getComputedStyle(document.documentElement).getPropertyValue('--fs-view').trim(), d: getComputedStyle(document.documentElement).getPropertyValue('--fs-draft').trim() }));
   check('— 이 기기에 남아 다시 열어도 그대로', saved.v === 0.85 && saved.d === 1.7 && after.v === '0.85' && after.d === '1.7', [saved, after]);
