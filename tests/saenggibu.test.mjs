@@ -1824,9 +1824,19 @@ const adminDone = (p, word) => p.waitForFunction(w => { const a = document.getEl
 
   const p = await openAs(ADMIN);
   await p.waitForSelector('#views');
-  // ① 확인 필요 — 줄마다 바로 고치기
+  // ⓪ 고치기 모드(선생님 2026-11-30 「실수로 고치지 않게」) — 처음엔 꺼져 있어 단추가 없다
   const mis0 = (STORE['saenggibu/meta'].mismatch || []).filter(m => !m.moved);
   check('(준비) 확인 필요가 있다', mis0.length > 0, mis0.length);
+  await p.click('#chkTab'); await p.waitForSelector('table.chk');
+  check('관리자도 고치기 모드를 켜기 전엔 고치기 칸이 없다(확인 필요) · 켜는 길 안내', await p.isVisible('#fixModeBtn') && !(await p.$('.chk-fix'))
+    && (await txt(p, '#body')).includes('고치기 모드'));
+  await p.click('#views [data-view="act"]'); await p.waitForSelector('#acts .act');
+  await p.click(`#acts .act[data-id="${hs.id}"]`); await p.waitForSelector('#actRows .card');
+  check('— 활동별 카드에도 「✏ 고치기」 없음', !(await p.$('.row-ed')));
+  await p.click('#fixModeBtn');
+  await p.waitForSelector('#actRows .card .row-ed');
+  check('켜면 카드에 「✏ 고치기」, 단추는 「켜짐」', (await txt(p, '#fixModeBtn')).includes('켜짐') && await p.getAttribute('#fixModeBtn', 'aria-pressed') === 'true');
+  // ① 확인 필요 — 줄마다 바로 고치기
   await p.click('#chkTab'); await p.waitForSelector('.chk-fix');
   const idx = mis0.findIndex(m => (m.hint || '').split(/,\s*/).some(k => k.split('-')[0] === String(m.g)) || m.expect);
   const m0 = mis0[idx];
@@ -1885,6 +1895,7 @@ const adminDone = (p, word) => p.waitForFunction(w => { const a = document.getEl
   {
     const q = await openAs(ADMIN);
     await q.waitForSelector('#views');
+    await q.click('#fixModeBtn');
     await q.click('#views [data-view="act"]'); await q.waitForSelector('#acts .act');
     await q.click(`#acts .act[data-id="${hs.id}"]`); await q.waitForSelector('#actRows .card .row-ed');
     await q.click('#actRows .card .row-ed');
