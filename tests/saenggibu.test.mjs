@@ -1890,21 +1890,20 @@ const adminDone = (p, word) => p.waitForFunction(w => { const a = document.getEl
   const stus = await p.$$eval('#hmStus [data-stu]', bs => bs.map(b => b.dataset.stu));
   check('담임 — 「우리 반(1학년 1반)에서 바뀐 학생」 은 자기 줄이 바뀐 1-1-1 만(1-1-2 는 없음)', stus.join() === '1-1-1'
     && (await txt(p, '#hmStus h3')).includes('1학년 1반'), [stus, await txt(p, '#hmStus')]);
-  check('시작 단추 — 우리 반 보기(1학년 1반) · 학생별 · 활동별 · 우리 반 생기부' + (kimActs.length ? ' · 내 활동 보기' : ''),
+  check('시작 단추 — 우리 반 보기(1학년 1반) · 학생별 · 활동별 · 우리 반 생기부(「내 활동 보기」 · 「내가 올린 활동」 칸은 뺐다)',
     (await txt(p, '.hm-btns [data-go="myclass"]')).includes('1학년 1반') && !!(await p.$('[data-go="stu"]')) && !!(await p.$('[data-go="act"]'))
-    && !!(await p.$('[data-go="cls"]')) && !!(await p.$('[data-go="myact"]')) === !!kimActs.length, kimActs.length);
-  check('— 이 선생님이 올린 활동 칸(' + kimActs.length + '개)', kimActs.length ? (await p.$$('#hmMine [data-act]')).length === Math.min(6, kimActs.length) : !(await p.$('#hmMine')));
+    && !!(await p.$('[data-go="cls"]')) && !(await p.$('[data-go="myact"]')) && !(await p.$('#hmMine')));
   check('처음 쓰는 기기 — 「지난번에 보던 곳」 없이 「처음이신가요?」(화면마다 쓰임)', !(await p.$('#hmResume')) && (await txt(p, '#hmGuide')).includes('처음이신가요')
     && (await p.$$('#hmGuide .hm-tip')).length === 4);
-  // 줄 맞춤(선생님 2026-12-01) — 두 칸씩: 위아래 줄의 좌우 끝 · 한 줄 안의 높이가 같다
+  // 줄 맞춤(선생님 2026-12-01) — 왼쪽 목록 줄 | 오른쪽 시작하기 · (지난번 보던 곳) · 처음이신가요 줄. 좌우 끝 · 위아래 끝이 맞는다
   const rects = ks => p.evaluate(ks => Object.fromEntries(ks.map(k => { const r = document.querySelector(k).getBoundingClientRect();
     return [k, { l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top), b: Math.round(r.bottom), h: Math.round(r.height) }]; })), ks);
   {
     const R = await rects(['#hmStus', '#hmActs', '.hm-go', '#hmGuide', '.hm-hero']);
-    check('카드 줄 맞춤 — 우리 반 · 최근 활동이 같은 높이 · 반반, 아래 시작하기 · 처음이신가요가 위 카드와 좌우 끝이 같고 높이도 같다',
-      R['#hmStus'].t === R['#hmActs'].t && R['#hmStus'].h === R['#hmActs'].h && Math.abs((R['#hmStus'].r - R['#hmStus'].l) - (R['#hmActs'].r - R['#hmActs'].l)) <= 1
-      && R['.hm-go'].l === R['#hmStus'].l && R['.hm-go'].r === R['#hmStus'].r && R['#hmGuide'].l === R['#hmActs'].l && R['#hmGuide'].r === R['#hmActs'].r
-      && R['.hm-go'].t === R['#hmGuide'].t && R['.hm-go'].b === R['#hmGuide'].b && R['.hm-hero'].l === R['#hmStus'].l && R['.hm-hero'].r === R['#hmActs'].r, R);
+    check('카드 줄 맞춤 — 왼쪽에 우리 반 · 최근 활동(위아래), 오른쪽에 시작하기 · 처음이신가요(위아래), 두 줄의 위 끝 · 아래 끝 · 바깥 끝이 맞는다',
+      R['#hmStus'].l === R['#hmActs'].l && R['#hmStus'].r === R['#hmActs'].r && R['#hmActs'].t > R['#hmStus'].b
+      && R['.hm-go'].l === R['#hmGuide'].l && R['.hm-go'].r === R['#hmGuide'].r && R['#hmGuide'].t > R['.hm-go'].b && R['.hm-go'].l > R['#hmStus'].r
+      && R['.hm-go'].t === R['#hmStus'].t && R['#hmGuide'].b === R['#hmActs'].b && R['.hm-hero'].l === R['#hmStus'].l && R['.hm-hero'].r === R['.hm-go'].r, R);
     const tags = await p.$$eval('#hmActs .hm-grp', ls => ls.map(l => l.dataset.tag));
     const ORDER = ['자', '동', '진', '개', '누', '행'], rk = t => { const i = ORDER.indexOf(t); return i < 0 ? 99 : i; };
     check('최근 바뀐 활동 — 영역끼리 묶어 영역 머리 줄(자 · 동 · 진 · 개 · 누 · 행 차례), 같은 영역은 한 번만', tags.length > 0 && tags.every((t, i) => i === 0 || rk(tags[i - 1]) < rk(t)), tags);
@@ -1930,15 +1929,19 @@ const adminDone = (p, word) => p.waitForFunction(w => { const a = document.getEl
   check('— 우리 반 바뀐 학생에도 「새」', !!(await p.$('#hmStus .hm-stu.new[data-stu="1-1-1"]')));
   {
     const R = await rects(['#hmStus', '#hmActs', '.hm-go', '#hmResume', '#hmGuide']);
-    check('— 다시 열면 시작하기 옆 칸에 「지난번에 보던 곳」 · 「처음이신가요?」 위아래, 좌우 끝 · 위아래 끝이 맞는다',
-      R['.hm-go'].l === R['#hmStus'].l && R['.hm-go'].r === R['#hmStus'].r && R['#hmResume'].l === R['#hmActs'].l && R['#hmResume'].r === R['#hmActs'].r
-      && R['#hmGuide'].r === R['#hmActs'].r && R['.hm-go'].t === R['#hmResume'].t && R['.hm-go'].b === R['#hmGuide'].b && R['#hmGuide'].t > R['#hmResume'].b, R);
+    check('— 다시 열면 오른쪽 줄이 시작하기 → 지난번에 보던 곳 → 처음이신가요(위에서 아래로), 좌우 끝 · 아래 끝이 맞는다',
+      R['#hmResume'].l === R['.hm-go'].l && R['#hmResume'].r === R['.hm-go'].r && R['#hmGuide'].r === R['.hm-go'].r
+      && R['#hmResume'].t > R['.hm-go'].b && R['#hmGuide'].t > R['#hmResume'].b && R['.hm-go'].t === R['#hmStus'].t && R['#hmGuide'].b === R['#hmActs'].b, R);
   }
-  await shot(p, '#home', '7-home-new');
-  await p.evaluate(() => document.documentElement.classList.add('dark'));
-  await p.waitForTimeout(300);                    // 색이 바뀌는 동안(transition) 찍지 않게
-  await shot(p, '#home', '7-home-dark');
-  await p.evaluate(() => document.documentElement.classList.remove('dark'));
+  if (process.env.SGB_SHOTS){                     // 안내판 전체가 한 장에 들게 — 찍는 동안만 화면 스크롤 칸을 푼다
+    await p.setViewportSize({ width: 1440, height: 1100 });
+    await shot(p, '#home', '7-home-new');
+    await p.evaluate(() => document.documentElement.classList.add('dark'));
+    await p.waitForTimeout(300);                  // 색이 바뀌는 동안(transition) 찍지 않게
+    await shot(p, '#home', '7-home-dark');
+    await p.evaluate(() => document.documentElement.classList.remove('dark'));
+    await p.setViewportSize({ width: 1100, height: 900 });
+  }
   await p.click('[data-go="resume"]');
   await p.waitForSelector('#stuOut .card');
   check('「이어서 보기」 → 지난번 학생(1-1-1)으로', (await p.getAttribute('#views button.on', 'data-view')) === 'stu' && !!(await p.$('#stus .stu.on[data-n="1"]')));
@@ -1963,7 +1966,7 @@ const adminDone = (p, word) => p.waitForFunction(w => { const a = document.getEl
   const ad = await openAs(ADMIN, { home: true });
   await ad.waitForSelector('#home');
   check(`관리자 — 요약에 「확인 필요(전체)」 ${nMis}`, (await txt(ad, '#hmMis span')).includes('전체')
-    && (await txt(ad, '#hmMis strong')) === String(nMis), await txt(ad, '#hmMis'));
+    && (await txt(ad, '#hmMis strong')) === String(nMis) && !(await ad.$('#hmMine')) && !(await ad.$('[data-go="myact"]')), await txt(ad, '#hmMis'));
   if (nMis){ await ad.click('#hmMis'); await ad.waitForSelector('#views button.on[data-view="chk"]', { timeout: 8000 }).catch(() => {});
     check('— 「확인 필요 보기」 → 확인 필요 화면', (await ad.getAttribute('#views button.on', 'data-view')) === 'chk'); }
   await ad.context().close();
