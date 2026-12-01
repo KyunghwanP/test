@@ -835,26 +835,36 @@
      모양은 선생님이 준 디자인 참고(2026-12-01): 밝은 파랑을 행동 색으로, 둥근 카드(16~20px) · 알약 단추 · 옅은 그림자 ·
      목록은 앞에 둥근 아이콘. 진한 그라데이션은 요약 카드 하나에만(바탕은 그대로) ── */
   .home{--hb:#008CFF;--hb6:#0070CC;--hb7:#005499;--hb50:#EAF5FF;--hb100:#CCE8FF;--hsh:0 1px 2px rgba(10,25,41,.05),0 6px 18px rgba(10,25,41,.06);
-    max-width:1120px;margin:0 auto;padding:22px 20px 44px;display:flex;flex-direction:column;gap:16px;}
+    max-width:1600px;margin:0 auto;padding:22px 24px 44px;display:flex;flex-direction:column;gap:16px;}
   html.dark .home{--hb50:#10243A;--hb100:#1B3A5C;--hb7:#7CC3FF;--hsh:none;}
   .hm-hero{border-radius:22px;padding:20px 22px 22px;color:#fff;background:linear-gradient(145deg,var(--hb) 0%,var(--hb6) 100%);
     box-shadow:0 12px 28px rgba(0,112,204,.22);}
   html.dark .hm-hero{box-shadow:none;}
   .hm-kicker{display:inline-flex;align-items:center;gap:6px;font-size:20px;font-weight:900;letter-spacing:-.02em;}
   .hm-hero .hm-sub{margin-top:4px;font-size:13.5px;line-height:1.55;opacity:.88;}
-  .hm-stats{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px;}
-  .hm-stat{flex:1 1 160px;min-width:0;text-align:left;cursor:pointer;font:inherit;color:#fff;border-radius:16px;padding:12px 14px;
+  .hm-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:16px;}
+  .hm-stat{min-width:0;text-align:left;cursor:pointer;font:inherit;color:#fff;border-radius:16px;padding:12px 14px;
     background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.32);display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px;
     transition:background .15s ease,transform .15s ease;}
   .hm-stat:hover{background:rgba(255,255,255,.22);transform:translateY(-1px);}
   .hm-stat strong{font-size:30px;line-height:1;font-weight:900;letter-spacing:-.03em;}
   .hm-stat span{font-size:13px;font-weight:700;opacity:.92;}
   .hm-stat em{font-style:normal;font-size:11.5px;font-weight:800;background:#fff;color:var(--hb6);border-radius:999px;padding:1px 8px;margin-left:auto;align-self:center;}
-  .hm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;align-items:start;}
+  /* 카드는 두 칸씩 — 위아래 줄의 가장자리와 한 줄 안의 높이를 맞춘다(선생님 2026-12-01 「줄 맞춰」 · 「전체 칸을 넓게 써도 돼」 — 폭 1600px).
+     홀수로 남는 목록 카드는 한 줄 다(wide). 시작하기 옆 칸(hm-col)에 지난번 보던 곳 · 처음이신가요를 위아래로 */
+  .hm-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:stretch;}
+  .hm-grid > .wide{grid-column:1 / -1;}
+  .hm-go,.hm-resume{display:flex;flex-direction:column;}
+  .hm-col{display:flex;flex-direction:column;gap:16px;min-width:0;}
+  .hm-col .hm-guide{flex:1;}
+  .hm-resume .hm-btn{align-self:flex-start;margin-top:auto;}
   .hm-card{background:var(--paper);border:1px solid var(--rule);border-radius:20px;padding:18px 20px;box-shadow:var(--hsh);min-width:0;}
   .hm-card h3{font-size:16px;font-weight:800;letter-spacing:-.01em;margin-bottom:10px;}
   .hm-card h3 small{color:var(--ink-soft);font-weight:700;margin-left:6px;font-size:13px;}
   .hm-list{list-style:none;display:flex;flex-direction:column;gap:2px;margin:0 -8px;}
+  .hm-grp{padding:8px 8px 2px;}
+  .hm-grp:first-child{padding-top:0;}
+  .hm-grp .tag{font-size:12px;padding:1px 9px;}
   .hm-item{width:100%;text-align:left;border:none;background:transparent;border-radius:14px;padding:8px;cursor:pointer;font:inherit;
     color:var(--ink-soft);display:flex;align-items:center;gap:11px;transition:background .1s ease;}
   .hm-item:hover{background:var(--hb50);}
@@ -879,7 +889,6 @@
   .hm-link{margin-top:8px;border:none;background:none;cursor:pointer;font:inherit;font-size:13.5px;font-weight:800;color:var(--hb);padding:4px 0;}
   .hm-link:hover{text-decoration:underline;}
   .hm-none,.hm-wait{color:var(--ink-soft);font-size:14px;padding:4px 2px;line-height:1.6;}
-  .hm-start{display:grid;grid-template-columns:3fr 2fr;gap:16px;}
   .hm-note{color:var(--ink-soft);font-size:14px;line-height:1.6;margin-top:-4px;}
   .hm-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;}
   .hm-btn{height:46px;padding:0 20px;border-radius:999px;font:inherit;font-size:15px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;
@@ -891,14 +900,25 @@
   html.dark .hm-btn.pri{box-shadow:none;}
   .hm-btn small{font-size:12.5px;font-weight:700;opacity:.85;}
   .hm-resume p{margin:2px 0 14px;font-size:14.5px;line-height:1.65;}
+  .hm-guide-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px;}
+  .hm-guide-head h3{margin:0;}
+  .hm-guide-head .hm-btn{margin-left:auto;height:40px;font-size:14px;}
+  .hm-tips{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;}
+  .hm-tip{display:flex;gap:12px;align-items:flex-start;background:var(--paper-soft);border-radius:16px;padding:14px;}
+  .hm-tip-ic{flex:0 0 38px;height:38px;border-radius:50%;display:grid;place-items:center;font-size:19px;background:var(--hb50);}
+  .hm-tip b{font-size:14.5px;font-weight:800;}
+  .hm-tip p{margin-top:3px;font-size:13.5px;line-height:1.6;color:var(--ink-soft);}
   @media (prefers-reduced-motion:reduce){ .hm-stat,.hm-btn{transition:none;} .hm-stat:hover,.hm-btn.pri:hover{transform:none;} }
   @media (max-width:900px){
     .home{padding:14px 12px 30px;gap:12px;}
     .hm-hero{padding:16px 16px 18px;border-radius:20px;}
     .hm-stats{gap:8px;margin-top:12px;}
-    .hm-stat{flex:1 1 calc(50% - 8px);padding:10px 12px;}
+    .hm-stats{grid-template-columns:1fr 1fr;}
+    .hm-stat{padding:10px 12px;}
     .hm-stat strong{font-size:24px;}
-    .hm-start{grid-template-columns:1fr;}
+    .hm-grid{grid-template-columns:1fr;}
+    .hm-guide-head .hm-btn{margin-left:0;}
+    .hm-tips{grid-template-columns:1fr;}
     .hm-card{padding:16px;}
     .hm-btns .hm-btn{flex:1 1 calc(50% - 8px);padding:0 12px;}
   }
@@ -918,6 +938,7 @@
 <div class="top">
   <span class="ttl">📑 생기부 보조자료</span>
   <div class="seg" id="views">
+    <button type="button" data-view="home" id="homeTab" title="첫 화면(안내판)으로">🏠 처음</button>
     <button type="button" data-view="stu" class="on">학생별</button>
     <button type="button" data-view="act">활동별</button>
     <button type="button" data-view="sch">창체 일정</button>
@@ -4489,6 +4510,19 @@ function hmActRow(a, { isNew = false, kind = '', when = '' } = {}){
     <span class="hm-tx"><span class="t">${esc(a.title)}</span><span class="d">${esc(a.dept || '')}${a.dept && when ? ' · ' : ''}${when}</span></span>
     ${isNew ? '<span class="hm-new">새</span>' : kind ? `<span class="hm-kind">${kind === 'mod' ? '수정' : '올림'}</span>` : ''}</button></li>`;
 }
+// 영역끼리(선생님 2026-12-01 「영역별로 줄 맞춰」) — 자·동·진·개·누·행 차례, 영역 안에서는 받은 차례(최근 순). 영역마다 머리 줄
+function hmGrouped(list, aOf, row){
+  const key = x => (aOf(x).tags || [])[0] || '';
+  const rank = t => { const i = SGB_TAG_ORDER.indexOf(t); return i < 0 ? 99 : i; };
+  const sorted = list.map((x, i) => ({ x, i })).sort((p, q) => rank(key(p.x)) - rank(key(q.x)) || p.i - q.i).map(p => p.x);
+  let last = null, out = '';
+  for (const x of sorted){
+    const k = key(x);
+    if (k !== last){ out += `<li class="hm-grp" data-tag="${esc(k)}">${k ? tagHtml([k]) : '<span class="tag">기타</span>'}</li>`; last = k; }
+    out += row(x);
+  }
+  return out;
+}
 function renderHome(){
   const now = Date.now(), prev = PREV_VISIT, mine = me();
   const acts = sgbHomeActs(META.activities, prev, now);
@@ -4512,13 +4546,13 @@ function renderHome(){
       </div></section>`;
   // 컴퓨터 — 요약 아래 목록 카드
   const actCard = `<div class="hm-card" id="hmActs"><h3>최근 올라오거나 바뀐 활동${acts.length ? `<small>${acts.length}개</small>` : ''}</h3>
-    ${acts.length ? `<ul class="hm-list">${acts.slice(0, HM_ACTS).map(x => hmActRow(x.a, { isNew: x.isNew, kind: x.kind, when: esc(fmtAt(x.a.upd || x.a.since)) })).join('')}</ul>
+    ${acts.length ? `<ul class="hm-list">${hmGrouped(acts.slice(0, HM_ACTS), x => x.a, x => hmActRow(x.a, { isNew: x.isNew, kind: x.kind, when: esc(fmtAt(x.a.upd || x.a.since)) }))}</ul>
       ${acts.length > HM_ACTS ? `<button type="button" class="hm-link" data-go="recent">외 ${acts.length - HM_ACTS}개 모두 보기 →</button>` : ''}`
       : '<p class="hm-none">최근 7일 동안 올라오거나 바뀐 활동이 없습니다.</p>'}</div>`;
   const stuCard = ROLE.home ? `<div class="hm-card" id="hmStus"><h3>우리 반(${hg}학년 ${hc}반)에서 바뀐 학생</h3><p class="hm-wait">확인하는 중…</p></div>` : '';
   // 올린 활동이 있을 때만(선생님 2026-12-01 — 지금은 관리자가 다 올린다. 부서가 직접 올리면 그 선생님에게만)
   const mineCard = myActs.length ? `<div class="hm-card" id="hmMine"><h3>내가 올린 활동<small>${myActs.length}개</small></h3>
-    <ul class="hm-list">${myActs.slice(0, HM_MINE).map(a => hmActRow(a, { when: `${a.since ? '올림 ' + esc(fmtAt(a.since)) : ''}${a.upd && a.upd !== a.since ? ' · 수정 ' + esc(fmtAt(a.upd)) : ''}` })).join('')}</ul>
+    <ul class="hm-list">${hmGrouped(myActs.slice(0, HM_MINE), a => a, a => hmActRow(a, { when: `${a.since ? '올림 ' + esc(fmtAt(a.since)) : ''}${a.upd && a.upd !== a.since ? ' · 수정 ' + esc(fmtAt(a.upd)) : ''}` }))}</ul>
     ${myActs.length > HM_MINE ? `<button type="button" class="hm-link" data-go="myact">외 ${myActs.length - HM_MINE}개 — 활동별에서 보기 →</button>` : ''}</div>` : '';
   const btns = `<div class="hm-btns">
       ${ROLE.home ? `<button type="button" class="hm-btn pri" data-go="myclass">우리 반 보기<small>${hg}학년 ${hc}반</small></button>` : ''}
@@ -4527,20 +4561,27 @@ function renderHome(){
       <button type="button" class="hm-btn" data-go="act">활동별로 보기</button>
       ${ROLE.home || ROLE.master ? `<button type="button" class="hm-btn" data-go="cls">📘 ${ROLE.master ? '반별' : '우리 반'} 생기부</button>` : ''}
     </div>`;
-  const resHtml = res
-    ? `<div class="hm-card hm-resume" id="hmResume"><h3>↩ 지난번에 보던 곳</h3><p><b>${esc(res.t)}</b>${res.d ? ' · ' + esc(res.d) : ''}</p>
-        <button type="button" class="hm-btn pri" data-go="resume">이어서 보기 →</button></div>`
-    : `<div class="hm-card hm-resume" id="hmResume"><h3>👋 처음이신가요?</h3><p><b>학생별</b>은 반과 학생을 고르면 그 학생이 참여한 활동의 문안이 모여 보입니다.
-        <b>활동별</b>은 활동마다 참여한 학생들의 문안을 봅니다. 자세한 쓰임은 사용설명서에 있습니다.</p>
-        <button type="button" class="hm-btn" data-go="manual">📖 사용설명서 보기</button></div>`;
-  const grid = [stuCard, actCard, mineCard].filter(Boolean);
+  const resHtml = res ? `<div class="hm-card hm-resume" id="hmResume"><h3>↩ 지난번에 보던 곳</h3><p><b>${esc(res.t)}</b>${res.d ? ' · ' + esc(res.d) : ''}</p>
+      <button type="button" class="hm-btn pri" data-go="resume">이어서 보기 →</button></div>` : '';
+  // 처음이신가요 — 늘 띄운다(선생님 2026-12-01 「항상」). 화면마다 한 줄 쓰임 + 사용설명서. 시작하기 옆 칸에 지난번 보던 곳과 위아래로
+  const tip = (ic, t, d) => `<div class="hm-tip"><span class="hm-tip-ic" aria-hidden="true">${ic}</span><div><b>${t}</b><p>${d}</p></div></div>`;
+  const guide = `<section class="hm-card hm-guide" id="hmGuide"><div class="hm-guide-head"><h3>👋 처음이신가요?</h3>
+      <button type="button" class="hm-btn" data-go="manual">📖 사용설명서 보기</button></div>
+    <div class="hm-tips">
+      ${tip('🎓', '학생별', '반과 학생을 고르면 그 학생이 참여한 활동의 문안이 입력 영역별로 모여 보입니다. 문안을 누르면 복사됩니다.')}
+      ${tip('📚', '활동별', '활동마다 참여한 학생들의 문안을 한눈에 봅니다. 최근 순 · 영역 순으로 줄 세울 수 있습니다.')}
+      ${ROLE.home || ROLE.master ? tip('📘', ROLE.master ? '반별 생기부' : '우리 반 생기부', '학생 화면의 「✏️ 작성」 으로 나이스에 넣을 글을 쓰고, 반 전체를 한 페이지에서 봅니다.') : ''}
+      ${tip('🏠', '처음 화면', '위쪽 「🏠 처음」 을 누르면 언제든 이 화면으로 돌아옵니다.')}
+    </div></section>`;
+  // 카드는 두 칸씩 — 위아래 줄의 가장자리 · 높이를 맞춘다. 홀수로 남는 카드는 한 줄을 다 쓴다(wide)
+  const lists = [stuCard, actCard, mineCard].filter(Boolean);
+  const wideLast = (arr, cls) => arr.map((h, i) => i === arr.length - 1 && arr.length % 2 ? h.replace(`class="${cls}`, `class="${cls} wide`) : h);
+  const start = `<section class="hm-card hm-go"><h3>시작하기</h3>
+      <p class="hm-note">부서·교과에서 올린 생기부 보조자료를 학생별·활동별로 모아 보는 곳입니다. 아래에서 시작할 곳을 고르세요.</p>${btns}</section>`;
   $('body').innerHTML = isPhone()
-    ? `<div class="home phone" id="home">${hero}${resHtml}<section class="hm-card hm-go"><h3>시작하기</h3>${btns}</section></div>`
+    ? `<div class="home phone" id="home">${hero}${resHtml}<section class="hm-card hm-go"><h3>시작하기</h3>${btns}</section>${guide}</div>`
     : `<div class="home" id="home">${hero}
-        ${grid.length ? `<div class="hm-grid${grid.length === 1 ? ' one' : ''}">${grid.join('')}</div>` : ''}
-        <div class="hm-start"><section class="hm-card hm-go"><h3>시작하기</h3>
-          <p class="hm-note">부서·교과에서 올린 생기부 보조자료를 학생별·활동별로 모아 보는 곳입니다. 아래에서 시작할 곳을 고르세요.</p>${btns}</section>
-          ${resHtml}</div>
+        <div class="hm-grid">${wideLast(lists, 'hm-card').join('')}${start}<div class="hm-col">${resHtml}${guide}</div></div>
       </div>`;
   $('body').scrollTop = 0;
   $('home').onclick = e => {
@@ -4586,7 +4627,8 @@ async function render(){
   if (st.view === 'cls' && !(ROLE.home || ROLE.master)) st.view = 'stu';   // 우리 반 생기부 — 담임·관리자만
   drFlush(); drUnwatch();                      // 화면을 바꿀 때 작성 칸에 남은 고침을 쓰고, 지켜보기도 그친다(작성 칸을 다시 띄우면 다시)
   if (!META) HOME = false;                     // 올라온 자료가 없으면 안내판 없이
-  document.querySelectorAll('#views button').forEach(b => b.classList.toggle('on', !HOME && b.dataset.view === st.view));
+  document.querySelectorAll('#views button').forEach(b => b.classList.toggle('on', HOME ? b.dataset.view === 'home' : b.dataset.view === st.view));
+  $('homeTab').style.display = META ? '' : 'none';
   if (st.view === 'cls' && !HOME) return renderCls();   // 보조자료가 없어도 열린다(담임 작성 칸만 본다)
   if (!META){
     $('body').innerHTML = `<div class="empty">아직 올라온 자료가 없습니다.<br>위의 「📤 엑셀 올리기」로 엑셀을 올려 주세요.</div>`;
@@ -4606,7 +4648,9 @@ async function render(){
   if (st.view === 'chk') return renderChk();
   return renderStu();
 }
-$('views').onclick = e => { const b = e.target.closest('button'); if (!b) return; HOME = false; st.view = b.dataset.view; save(); render(); };
+// 「🏠 처음」(선생님 2026-12-01) — 언제든 안내판으로. 다른 탭은 안내판을 닫고 그 화면
+$('views').onclick = e => { const b = e.target.closest('button'); if (!b) return;
+  HOME = b.dataset.view === 'home'; if (!HOME) st.view = b.dataset.view; save(); render(); };
 $('zoom').onclick = () => $('zoom').classList.remove('open');
 document.addEventListener('keydown', e => { if (e.key === 'Escape') $('zoom').classList.remove('open'); });
 // 위쪽 찾기 — 학번 다섯 자리면 Enter 로 바로 그 학생, 글자면 이름으로 명단을 거른다(목록만 쓰므로 읽기 없음)

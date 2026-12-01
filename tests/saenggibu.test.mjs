@@ -1877,8 +1877,8 @@ const adminDone = (p, word) => p.waitForFunction(w => { const a = document.getEl
   STORE['acl/gradeRoles'] = { managers: [], homerooms: { [KIM]: '1-1' } };   // 김 선생님 = 1학년 1반 담임(이 검사 동안만)
   const p = await openAs(KIM, { home: true });
   await p.waitForSelector('#home');
-  check('열면 안내판이 먼저 — 탭은 아무것도 고르지 않은 채, 학생 명단·활동 목록은 아직 없음',
-    !(await p.$('#views button.on')) && !(await p.$('#stus')) && !(await p.$('#acts')) && (await txt(p, '#home')).includes('새 소식'));
+  check('열면 안내판이 먼저 — 위쪽 탭은 「🏠 처음」, 학생 명단·활동 목록은 아직 없음',
+    (await p.getAttribute('#views button.on', 'data-view')) === 'home' && (await txt(p, '#views button.on')).includes('처음') && !(await p.$('#stus')) && !(await p.$('#acts')) && (await txt(p, '#home')).includes('새 소식'));
   const acts = await p.$$eval('#hmActs [data-act]', bs => bs.map(b => b.dataset.act));
   check('새 소식 — 최근 7일 안에 올라오거나 바뀐 활동(로봇 수정), 8일 전에 바뀐 것은 없음', acts.includes(rb.id) && !acts.includes(off.id)
     && (await txt(p, `#hmActs [data-act="${rb.id}"]`)).includes('수정'), acts);
@@ -1894,9 +1894,23 @@ const adminDone = (p, word) => p.waitForFunction(w => { const a = document.getEl
     (await txt(p, '.hm-btns [data-go="myclass"]')).includes('1학년 1반') && !!(await p.$('[data-go="stu"]')) && !!(await p.$('[data-go="act"]'))
     && !!(await p.$('[data-go="cls"]')) && !!(await p.$('[data-go="myact"]')) === !!kimActs.length, kimActs.length);
   check('— 이 선생님이 올린 활동 칸(' + kimActs.length + '개)', kimActs.length ? (await p.$$('#hmMine [data-act]')).length === Math.min(6, kimActs.length) : !(await p.$('#hmMine')));
-  check('처음 쓰는 기기 — 「이어서 보기」 대신 짧은 쓰임 안내', !(await p.$('[data-go="resume"]')) && (await txt(p, '#hmResume')).includes('처음이신가요'));
+  check('처음 쓰는 기기 — 「지난번에 보던 곳」 없이 「처음이신가요?」(화면마다 쓰임)', !(await p.$('#hmResume')) && (await txt(p, '#hmGuide')).includes('처음이신가요')
+    && (await p.$$('#hmGuide .hm-tip')).length === 4);
+  // 줄 맞춤(선생님 2026-12-01) — 두 칸씩: 위아래 줄의 좌우 끝 · 한 줄 안의 높이가 같다
+  const rects = ks => p.evaluate(ks => Object.fromEntries(ks.map(k => { const r = document.querySelector(k).getBoundingClientRect();
+    return [k, { l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top), b: Math.round(r.bottom), h: Math.round(r.height) }]; })), ks);
   {
-    const [tab] = await Promise.all([p.context().waitForEvent('page', { timeout: 5000 }).catch(() => null), p.click('#hmResume [data-go="manual"]')]);
+    const R = await rects(['#hmStus', '#hmActs', '.hm-go', '#hmGuide', '.hm-hero']);
+    check('카드 줄 맞춤 — 우리 반 · 최근 활동이 같은 높이 · 반반, 아래 시작하기 · 처음이신가요가 위 카드와 좌우 끝이 같고 높이도 같다',
+      R['#hmStus'].t === R['#hmActs'].t && R['#hmStus'].h === R['#hmActs'].h && Math.abs((R['#hmStus'].r - R['#hmStus'].l) - (R['#hmActs'].r - R['#hmActs'].l)) <= 1
+      && R['.hm-go'].l === R['#hmStus'].l && R['.hm-go'].r === R['#hmStus'].r && R['#hmGuide'].l === R['#hmActs'].l && R['#hmGuide'].r === R['#hmActs'].r
+      && R['.hm-go'].t === R['#hmGuide'].t && R['.hm-go'].b === R['#hmGuide'].b && R['.hm-hero'].l === R['#hmStus'].l && R['.hm-hero'].r === R['#hmActs'].r, R);
+    const tags = await p.$$eval('#hmActs .hm-grp', ls => ls.map(l => l.dataset.tag));
+    const ORDER = ['자', '동', '진', '개', '누', '행'], rk = t => { const i = ORDER.indexOf(t); return i < 0 ? 99 : i; };
+    check('최근 바뀐 활동 — 영역끼리 묶어 영역 머리 줄(자 · 동 · 진 · 개 · 누 · 행 차례), 같은 영역은 한 번만', tags.length > 0 && tags.every((t, i) => i === 0 || rk(tags[i - 1]) < rk(t)), tags);
+  }
+  {
+    const [tab] = await Promise.all([p.context().waitForEvent('page', { timeout: 5000 }).catch(() => null), p.click('#hmGuide [data-go="manual"]')]);
     check('— 「📖 사용설명서 보기」 단추 → 설명서가 열리고(앱 밖이면 새 탭) 안내판은 그대로', !!tab && tab.url().includes('saenggibu-manual.html') && !!(await p.$('#home')), tab?.url());
     if (tab) await tab.close();
   }
@@ -1914,6 +1928,12 @@ const adminDone = (p, word) => p.waitForFunction(w => { const a = document.getEl
     && (await p.$$('#hmActs .hm-item:not(.new)')).length >= 0 && (await txt(p, '.hm-hero .hm-sub')).includes('지난번'));
   await p.waitForSelector('#hmStus .hm-stu', { timeout: 8000 }).catch(() => {});
   check('— 우리 반 바뀐 학생에도 「새」', !!(await p.$('#hmStus .hm-stu.new[data-stu="1-1-1"]')));
+  {
+    const R = await rects(['#hmStus', '#hmActs', '.hm-go', '#hmResume', '#hmGuide']);
+    check('— 다시 열면 시작하기 옆 칸에 「지난번에 보던 곳」 · 「처음이신가요?」 위아래, 좌우 끝 · 위아래 끝이 맞는다',
+      R['.hm-go'].l === R['#hmStus'].l && R['.hm-go'].r === R['#hmStus'].r && R['#hmResume'].l === R['#hmActs'].l && R['#hmResume'].r === R['#hmActs'].r
+      && R['#hmGuide'].r === R['#hmActs'].r && R['.hm-go'].t === R['#hmResume'].t && R['.hm-go'].b === R['#hmGuide'].b && R['#hmGuide'].t > R['#hmResume'].b, R);
+  }
   await shot(p, '#home', '7-home-new');
   await p.evaluate(() => document.documentElement.classList.add('dark'));
   await p.waitForTimeout(300);                    // 색이 바뀌는 동안(transition) 찍지 않게
@@ -1927,6 +1947,9 @@ const adminDone = (p, word) => p.waitForFunction(w => { const a = document.getEl
   await p.click('#views [data-view="act"]');
   await p.waitForSelector('#acts .act');
   check('위쪽 탭을 눌러도 안내판을 벗어난다', !(await p.$('#home')));
+  await p.click('#homeTab');
+  await p.waitForSelector('#home');
+  check('「🏠 처음」 을 누르면 언제든 안내판으로(탭도 「처음」)', (await p.getAttribute('#views button.on', 'data-view')) === 'home' && !(await p.$('#acts')));
   check('오류 없음(안내판)', p.errors.length === 0, p.errors);
   await p.context().close();
   // 담임 아님 · 올린 활동 없음 — 우리 반 칸도, 「내가 올린 활동」 · 「내 활동 확인 필요」 칸도 없다(선생님 2026-12-01 「있을 때만」 — 지금은 관리자가 다 올린다)
