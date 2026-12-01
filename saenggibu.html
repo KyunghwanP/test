@@ -831,49 +831,76 @@
     .cls-all{font-size:13px;} .cls-all .c-up{display:none;}
     .to-btns{display:inline-flex;gap:6px;flex-wrap:wrap;}
   }
-  /* ── 첫 화면(안내판) — 열 때마다 먼저. 새 소식(맨 위·가장 크게) · 시작 단추 · 지난번 보던 곳 ── */
-  .home{max-width:1120px;margin:0 auto;padding:22px 20px 40px;display:flex;flex-direction:column;gap:16px;}
-  .home h2{font-size:19px;font-weight:900;}
-  .hm-sub{color:var(--ink-soft);font-size:14px;line-height:1.6;margin-top:4px;}
-  .hm-news,.hm-go,.hm-resume{background:var(--paper);border:1px solid var(--rule);border-radius:14px;padding:18px 20px;box-shadow:var(--shadow);}
-  .hm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:14px;}
-  .hm-card{border:1px solid var(--rule);border-radius:12px;padding:14px 16px;background:var(--paper-soft);min-width:0;}
-  .hm-card h3{font-size:15.5px;font-weight:800;margin-bottom:8px;}
-  .hm-card h3 small{color:var(--ink-soft);font-weight:700;margin-left:4px;font-size:13px;}
-  .hm-list{list-style:none;display:flex;flex-direction:column;gap:2px;}
-  .hm-item{width:100%;text-align:left;border:none;background:transparent;border-radius:8px;padding:7px 8px;cursor:pointer;
-    color:var(--ink-soft);display:flex;flex-direction:column;gap:2px;font:inherit;}
-  .hm-item:hover{background:var(--sel);}
-  .hm-item .t{font-size:14.5px;font-weight:600;}
-  .hm-item .d{font-size:12.5px;}
+  /* ── 첫 화면(안내판) — 열 때마다 먼저. 새 소식(맨 위 파란 요약 카드) · 목록 카드 · 시작 단추 · 지난번 보던 곳.
+     모양은 선생님이 준 디자인 참고(2026-12-01): 밝은 파랑을 행동 색으로, 둥근 카드(16~20px) · 알약 단추 · 옅은 그림자 ·
+     목록은 앞에 둥근 아이콘. 진한 그라데이션은 요약 카드 하나에만(바탕은 그대로) ── */
+  .home{--hb:#008CFF;--hb6:#0070CC;--hb7:#005499;--hb50:#EAF5FF;--hb100:#CCE8FF;--hsh:0 1px 2px rgba(10,25,41,.05),0 6px 18px rgba(10,25,41,.06);
+    max-width:1120px;margin:0 auto;padding:22px 20px 44px;display:flex;flex-direction:column;gap:16px;}
+  html.dark .home{--hb50:#10243A;--hb100:#1B3A5C;--hb7:#7CC3FF;--hsh:none;}
+  .hm-hero{border-radius:22px;padding:20px 22px 22px;color:#fff;background:linear-gradient(145deg,var(--hb) 0%,var(--hb6) 100%);
+    box-shadow:0 12px 28px rgba(0,112,204,.22);}
+  html.dark .hm-hero{box-shadow:none;}
+  .hm-kicker{display:inline-flex;align-items:center;gap:6px;font-size:20px;font-weight:900;letter-spacing:-.02em;}
+  .hm-hero .hm-sub{margin-top:4px;font-size:13.5px;line-height:1.55;opacity:.88;}
+  .hm-stats{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px;}
+  .hm-stat{flex:1 1 160px;min-width:0;text-align:left;cursor:pointer;font:inherit;color:#fff;border-radius:16px;padding:12px 14px;
+    background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.32);display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px;
+    transition:background .15s ease,transform .15s ease;}
+  .hm-stat:hover{background:rgba(255,255,255,.22);transform:translateY(-1px);}
+  .hm-stat strong{font-size:30px;line-height:1;font-weight:900;letter-spacing:-.03em;}
+  .hm-stat span{font-size:13px;font-weight:700;opacity:.92;}
+  .hm-stat em{font-style:normal;font-size:11.5px;font-weight:800;background:#fff;color:var(--hb6);border-radius:999px;padding:1px 8px;margin-left:auto;align-self:center;}
+  .hm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;align-items:start;}
+  .hm-card{background:var(--paper);border:1px solid var(--rule);border-radius:20px;padding:18px 20px;box-shadow:var(--hsh);min-width:0;}
+  .hm-card h3{font-size:16px;font-weight:800;letter-spacing:-.01em;margin-bottom:10px;}
+  .hm-card h3 small{color:var(--ink-soft);font-weight:700;margin-left:6px;font-size:13px;}
+  .hm-list{list-style:none;display:flex;flex-direction:column;gap:2px;margin:0 -8px;}
+  .hm-item{width:100%;text-align:left;border:none;background:transparent;border-radius:14px;padding:8px;cursor:pointer;font:inherit;
+    color:var(--ink-soft);display:flex;align-items:center;gap:11px;transition:background .1s ease;}
+  .hm-item:hover{background:var(--hb50);}
+  .hm-ic{flex:0 0 34px;width:34px;height:34px;padding:0;border-radius:50%;justify-content:center;font-size:13px;}
+  .hm-ic:not(.ja):not(.jin):not(.gae):not(.nu):not(.haeng):not(.dong){background:var(--paper-soft);color:var(--ink-soft);}
+  .hm-item:not(.new) .hm-ic{opacity:.6;}
+  .hm-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;}
+  .hm-tx .t{font-size:14.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .hm-tx .d{font-size:12.5px;}
   .hm-item.new{color:var(--ink);}
   .hm-item.new .t{font-weight:800;}
-  .hm-new{display:inline-block;font-size:11px;font-weight:800;color:#fff;background:#E11D48;border-radius:4px;padding:1px 5px;margin-right:6px;vertical-align:1px;}
-  .hm-stus{display:flex;flex-wrap:wrap;gap:6px;}
-  .hm-stu{border:1px solid var(--rule);background:var(--paper);border-radius:9px;padding:6px 10px;cursor:pointer;font:inherit;font-size:14px;color:var(--ink-soft);
-    display:inline-flex;align-items:center;gap:5px;}
-  .hm-stu:hover{border-color:var(--mon);}
-  .hm-stu .num{font-family:'IBM Plex Mono',monospace;font-size:12.5px;}
-  .hm-stu.new{color:var(--ink);font-weight:800;border-color:#FDA4AF;}
-  .hm-stu .hm-new{margin:0;}
-  .hm-more{margin-top:8px;}
+  .hm-new{flex-shrink:0;display:inline-flex;align-items:center;font-size:11.5px;font-weight:800;color:#fff;background:var(--hb);border-radius:999px;padding:1px 9px;line-height:18px;}
+  .hm-kind{flex-shrink:0;font-size:11.5px;font-weight:700;color:var(--ink-soft);border:1px solid var(--rule);border-radius:999px;padding:0 8px;line-height:18px;}
+  .hm-stus{display:flex;flex-wrap:wrap;gap:8px;}
+  .hm-stu{border:1px solid var(--rule);background:var(--paper);border-radius:999px;padding:4px 12px 4px 4px;cursor:pointer;font:inherit;font-size:14px;font-weight:600;
+    color:var(--ink-soft);display:inline-flex;align-items:center;gap:7px;transition:border-color .1s ease,background .1s ease;}
+  .hm-stu:hover{border-color:var(--hb);background:var(--hb50);}
+  .hm-av{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-family:'IBM Plex Mono',monospace;font-size:12px;font-weight:700;
+    background:var(--paper-soft);color:var(--ink-soft);}
+  .hm-stu.new{color:var(--ink);font-weight:800;border-color:var(--hb100);}
+  .hm-stu.new .hm-av{background:linear-gradient(145deg,#7ED9FF,var(--hb));color:#fff;}
+  .hm-link{margin-top:8px;border:none;background:none;cursor:pointer;font:inherit;font-size:13.5px;font-weight:800;color:var(--hb);padding:4px 0;}
+  .hm-link:hover{text-decoration:underline;}
   .hm-none,.hm-wait{color:var(--ink-soft);font-size:14px;padding:4px 2px;line-height:1.6;}
-  .hm-big{font-size:26px;font-weight:900;margin:2px 0 10px;}
-  .hm-big.zero{color:var(--ink-soft);font-size:18px;}
-  .hm-start{display:grid;grid-template-columns:3fr 2fr;gap:14px;}
-  .hm-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;}
-  .btn.big{padding:11px 16px;font-size:15px;border-radius:11px;}
-  .btn.big small{font-weight:600;opacity:.85;margin-left:4px;font-size:13px;}
-  .hm-resume h3{font-size:15.5px;font-weight:800;}
-  .hm-resume p{margin:6px 0 12px;font-size:14.5px;line-height:1.6;}
-  .hm-line{background:var(--paper);border:1px solid var(--rule);border-radius:12px;padding:12px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;}
-  .hm-line b{font-size:15px;font-weight:900;margin-right:2px;}
-  .hm-chip{border:1px solid var(--rule);background:var(--paper-soft);border-radius:999px;padding:6px 12px;font:inherit;font-size:14px;font-weight:700;color:var(--ink);cursor:pointer;}
-  .hm-chip.new{border-color:#FDA4AF;color:#E11D48;}
+  .hm-start{display:grid;grid-template-columns:3fr 2fr;gap:16px;}
+  .hm-note{color:var(--ink-soft);font-size:14px;line-height:1.6;margin-top:-4px;}
+  .hm-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;}
+  .hm-btn{height:46px;padding:0 20px;border-radius:999px;font:inherit;font-size:15px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;
+    border:1px solid var(--hb100);background:var(--paper);color:var(--hb);transition:background .1s ease,transform .1s ease;}
+  html.dark .hm-btn:not(.pri){color:var(--hb7);}
+  .hm-btn:hover{background:var(--hb50);}
+  .hm-btn.pri{border:0;background:var(--hb);color:#fff;box-shadow:0 8px 20px rgba(0,140,255,.24);}
+  .hm-btn.pri:hover{background:var(--hb6);transform:translateY(-1px);}
+  html.dark .hm-btn.pri{box-shadow:none;}
+  .hm-btn small{font-size:12.5px;font-weight:700;opacity:.85;}
+  .hm-resume p{margin:2px 0 14px;font-size:14.5px;line-height:1.65;}
+  @media (prefers-reduced-motion:reduce){ .hm-stat,.hm-btn{transition:none;} .hm-stat:hover,.hm-btn.pri:hover{transform:none;} }
   @media (max-width:900px){
     .home{padding:14px 12px 30px;gap:12px;}
+    .hm-hero{padding:16px 16px 18px;border-radius:20px;}
+    .hm-stats{gap:8px;margin-top:12px;}
+    .hm-stat{flex:1 1 calc(50% - 8px);padding:10px 12px;}
+    .hm-stat strong{font-size:24px;}
     .hm-start{grid-template-columns:1fr;}
-    .hm-btns .btn{flex:1 1 calc(50% - 8px);}
+    .hm-card{padding:16px;}
+    .hm-btns .hm-btn{flex:1 1 calc(50% - 8px);padding:0 12px;}
   }
 </style>
 </head>
@@ -4431,10 +4458,11 @@ async function drXlsx(ck){
 }
 
 // ── 첫 화면(안내판) ── 선생님 2026-12-01 인터뷰: 열면 너무 대뜸 시작하거나 대뜸 지난번에 이어 가서 — 열 때마다 화면 가득 안내판을 먼저.
-// ① 새 소식(맨 위·가장 크게): 지난번에 보신 뒤 바뀐 것은 진하게 「새」, 그 밖에 최근 7일 것은 흐리게(sgbHomeActs · sgbHomeStus).
-//    담임 — 우리 반에서 바뀐 학생 · 최근 바뀐 활동. 부서·교과 — 내가 올린 활동 · 내 활동 확인 필요. 관리자 — 확인 필요 전체.
-// ② 시작 단추 + 짧은 안내  ③ 지난번 보던 곳 — 「이어서 보기」 를 눌러야 간다(저절로 가지 않는다).
-// 안내판으로 돌아오는 탭은 없다(다시 열 때만). 폰은 간단히 — 새 소식 한 줄 + 이어서 보기 + 시작 단추.
+// ① 새 소식(맨 위·가장 크게): 파란 요약 카드에 숫자(바뀐 활동 · 우리 반 바뀐 학생 · 확인 필요) — 폰은 이것만.
+//    컴퓨터는 그 아래 카드로 목록: 지난번에 보신 뒤 바뀐 것은 진하게 「새」, 그 밖에 최근 7일 것은 흐리게(sgbHomeActs · sgbHomeStus).
+//    담임 — 우리 반에서 바뀐 학생. 올린 활동이 있는 선생님 — 내가 올린 활동 · 내 활동 확인 필요(있을 때만). 관리자 — 확인 필요 전체.
+// ② 시작 단추 + 짧은 안내  ③ 지난번 보던 곳 — 「이어서 보기」 를 눌러야 간다(저절로 가지 않는다). 처음 쓰는 기기면 쓰임 안내 + 사용설명서.
+// 안내판으로 돌아오는 탭은 없다(다시 열 때만). 모양은 선생님이 준 디자인 참고(2026-12-01) — 밝은 파랑 · 둥근 카드 · 알약 단추 · 둥근 아이콘 목록
 const HM_ACTS = 8, HM_MINE = 6;
 const misOpen = () => (META?.mismatch || []).filter(m => !m.moved);
 function homeResume(){
@@ -4454,66 +4482,66 @@ function homeGo(p){
   mList = !st.n;
   save(); render();
 }
+// 활동 줄 — 앞에 영역 색 동그라미(자·진·동…), 가운데 활동명·부서·날짜, 끝에 「새」 · 「수정」 · 「올림」
+const hmIcon = a => { const t = (a.tags || [])[0]; return `<span class="hm-ic tag ${SGB_TAG_CLS[t] || ''}" aria-hidden="true">${esc(t || '·')}</span>`; };
+function hmActRow(a, { isNew = false, kind = '', when = '' } = {}){
+  return `<li><button type="button" class="hm-item${isNew ? ' new' : ''}" data-act="${esc(a.id)}">${hmIcon(a)}
+    <span class="hm-tx"><span class="t">${esc(a.title)}</span><span class="d">${esc(a.dept || '')}${a.dept && when ? ' · ' : ''}${when}</span></span>
+    ${isNew ? '<span class="hm-new">새</span>' : kind ? `<span class="hm-kind">${kind === 'mod' ? '수정' : '올림'}</span>` : ''}</button></li>`;
+}
 function renderHome(){
-  const now = Date.now(), prev = PREV_VISIT, mine = me(), phone = isPhone();
+  const now = Date.now(), prev = PREV_VISIT, mine = me();
   const acts = sgbHomeActs(META.activities, prev, now);
   const myActs = (META.activities || []).filter(a => a.by && a.by === mine).sort((x, y) => actAt(y) - actAt(x));
   const allMis = misOpen();
   const myMis = allMis.filter(m => actById(m.a)?.by === mine);
+  const misList = ROLE.master ? allMis : myMis;
+  const showMis = ROLE.master || myMis.length > 0;   // 관리자는 늘, 다른 선생님은 내 활동에 어긋난 줄이 있을 때만
   const [hg, hc] = (ROLE.home || '').split('-');
   const nNew = acts.filter(x => x.isNew).length;
   const res = homeResume();
+  // ① 새 소식 — 파란 요약 카드(숫자를 누르면 그곳으로). 우리 반 숫자는 학생 문서를 읽은 뒤 채운다(homeStus)
+  const stat = (go, id, n, label, extra = '') => `<button type="button" class="hm-stat" data-go="${go}" id="${id}"><strong>${n}</strong><span>${label}</span>${extra}</button>`;
+  const hero = `<section class="hm-hero" aria-label="새 소식">
+      <div class="hm-hero-top"><span class="hm-kicker">📮 새 소식</span></div>
+      <p class="hm-sub">${prev ? `지난번(${esc(fmtAt(prev))})에 보신 뒤 바뀐 것은 「새」, 그 밖에 최근 7일 것을 함께 보여 줍니다.` : '최근 7일 동안 올라오거나 바뀐 것입니다.'}</p>
+      <div class="hm-stats">
+        ${stat('recent', 'hmStatAct', acts.length, '바뀐 활동', nNew ? `<em>새 ${nNew}</em>` : '')}
+        ${ROLE.home ? stat('myclass', 'hmStatStu', '…', '우리 반 바뀐 학생') : ''}
+        ${showMis ? stat('chk', 'hmMis', misList.length, ROLE.master ? '확인 필요(전체)' : '내 활동 확인 필요') : ''}
+      </div></section>`;
+  // 컴퓨터 — 요약 아래 목록 카드
+  const actCard = `<div class="hm-card" id="hmActs"><h3>최근 올라오거나 바뀐 활동${acts.length ? `<small>${acts.length}개</small>` : ''}</h3>
+    ${acts.length ? `<ul class="hm-list">${acts.slice(0, HM_ACTS).map(x => hmActRow(x.a, { isNew: x.isNew, kind: x.kind, when: esc(fmtAt(x.a.upd || x.a.since)) })).join('')}</ul>
+      ${acts.length > HM_ACTS ? `<button type="button" class="hm-link" data-go="recent">외 ${acts.length - HM_ACTS}개 모두 보기 →</button>` : ''}`
+      : '<p class="hm-none">최근 7일 동안 올라오거나 바뀐 활동이 없습니다.</p>'}</div>`;
+  const stuCard = ROLE.home ? `<div class="hm-card" id="hmStus"><h3>우리 반(${hg}학년 ${hc}반)에서 바뀐 학생</h3><p class="hm-wait">확인하는 중…</p></div>` : '';
+  // 올린 활동이 있을 때만(선생님 2026-12-01 — 지금은 관리자가 다 올린다. 부서가 직접 올리면 그 선생님에게만)
+  const mineCard = myActs.length ? `<div class="hm-card" id="hmMine"><h3>내가 올린 활동<small>${myActs.length}개</small></h3>
+    <ul class="hm-list">${myActs.slice(0, HM_MINE).map(a => hmActRow(a, { when: `${a.since ? '올림 ' + esc(fmtAt(a.since)) : ''}${a.upd && a.upd !== a.since ? ' · 수정 ' + esc(fmtAt(a.upd)) : ''}` })).join('')}</ul>
+    ${myActs.length > HM_MINE ? `<button type="button" class="hm-link" data-go="myact">외 ${myActs.length - HM_MINE}개 — 활동별에서 보기 →</button>` : ''}</div>` : '';
   const btns = `<div class="hm-btns">
-      ${ROLE.home ? `<button type="button" class="btn pri big" data-go="myclass">우리 반 보기<small>${hg}학년 ${hc}반</small></button>` : ''}
-      ${myActs.length ? `<button type="button" class="btn${ROLE.home ? '' : ' pri'} big" data-go="myact">내 활동 보기<small>${myActs.length}개</small></button>` : ''}
-      <button type="button" class="btn big" data-go="stu">학생별로 보기</button>
-      <button type="button" class="btn big" data-go="act">활동별로 보기</button>
-      ${ROLE.home || ROLE.master ? `<button type="button" class="btn big" data-go="cls">📘 ${ROLE.master ? '반별' : '우리 반'} 생기부</button>` : ''}
+      ${ROLE.home ? `<button type="button" class="hm-btn pri" data-go="myclass">우리 반 보기<small>${hg}학년 ${hc}반</small></button>` : ''}
+      ${myActs.length ? `<button type="button" class="hm-btn${ROLE.home ? '' : ' pri'}" data-go="myact">내 활동 보기<small>${myActs.length}개</small></button>` : ''}
+      <button type="button" class="hm-btn${ROLE.home || myActs.length ? '' : ' pri'}" data-go="stu">학생별로 보기</button>
+      <button type="button" class="hm-btn" data-go="act">활동별로 보기</button>
+      ${ROLE.home || ROLE.master ? `<button type="button" class="hm-btn" data-go="cls">📘 ${ROLE.master ? '반별' : '우리 반'} 생기부</button>` : ''}
     </div>`;
   const resHtml = res
-    ? `<div class="hm-resume" id="hmResume"><h3>지난번에 보던 곳</h3><p><b>${esc(res.t)}</b>${res.d ? ' · ' + esc(res.d) : ''}</p>
-        <button type="button" class="btn pri" data-go="resume">이어서 보기 →</button></div>`
-    : `<div class="hm-resume" id="hmResume"><h3>처음이신가요?</h3><p><b>학생별</b>은 반과 학생을 고르면 그 학생이 참여한 활동의 문안이 모여 보입니다.
+    ? `<div class="hm-card hm-resume" id="hmResume"><h3>↩ 지난번에 보던 곳</h3><p><b>${esc(res.t)}</b>${res.d ? ' · ' + esc(res.d) : ''}</p>
+        <button type="button" class="hm-btn pri" data-go="resume">이어서 보기 →</button></div>`
+    : `<div class="hm-card hm-resume" id="hmResume"><h3>👋 처음이신가요?</h3><p><b>학생별</b>은 반과 학생을 고르면 그 학생이 참여한 활동의 문안이 모여 보입니다.
         <b>활동별</b>은 활동마다 참여한 학생들의 문안을 봅니다. 자세한 쓰임은 사용설명서에 있습니다.</p>
-        <button type="button" class="btn" data-go="manual">📖 사용설명서 보기</button></div>`;
-  let html;
-  if (phone){
-    // 폰 — 새 소식 한 줄(누르면 그곳으로) + 이어서 보기 + 시작 단추
-    const actChip = acts.length ? `<button type="button" class="hm-chip${nNew ? ' new' : ''}" data-go="recent">${nNew ? '지난번 뒤' : '최근 7일'} 바뀐 활동 ${nNew || acts.length}개</button>` : '';
-    const misChip = (ROLE.master ? allMis : myMis).length ? `<button type="button" class="hm-chip" data-go="chk">⚠ 확인 필요 ${(ROLE.master ? allMis : myMis).length}</button>` : '';
-    html = `<div class="home phone" id="home">
-      <div class="hm-line" id="hmLine"><b>새 소식</b>${actChip}<span id="hmStuChip"></span>${misChip}${actChip || misChip || ROLE.home ? '' : '<span class="hm-none" id="hmNone">새 소식 없음</span>'}</div>
-      ${resHtml}
-      <div class="hm-go"><h2>시작하기</h2>${btns}</div>
-    </div>`;
-  } else {
-    const actCard = `<div class="hm-card" id="hmActs"><h3>최근 올라오거나 바뀐 활동${acts.length ? `<small>${acts.length}개</small>` : ''}</h3>
-      ${acts.length ? `<ul class="hm-list">${acts.slice(0, HM_ACTS).map(x => `<li><button type="button" class="hm-item${x.isNew ? ' new' : ''}" data-act="${esc(x.a.id)}">
-          <span class="t">${x.isNew ? '<span class="hm-new">새</span>' : ''}${esc(x.a.title)}</span>
-          <span class="d">${esc(x.a.dept || '')}${x.a.dept ? ' · ' : ''}${x.kind === 'mod' ? '수정' : '올림'} ${esc(fmtAt(x.a.upd || x.a.since))}</span></button></li>`).join('')}</ul>
-        ${acts.length > HM_ACTS ? `<button type="button" class="btn hm-more" data-go="recent">외 ${acts.length - HM_ACTS}개 — 활동별에서 최근 순으로 보기</button>` : ''}`
-        : '<p class="hm-none">최근 7일 동안 올라오거나 바뀐 활동이 없습니다.</p>'}</div>`;
-    const stuCard = ROLE.home ? `<div class="hm-card" id="hmStus"><h3>우리 반(${hg}학년 ${hc}반)에서 바뀐 학생</h3><p class="hm-wait">확인하는 중…</p></div>` : '';
-    const showMine = myActs.length || !ROLE.home;
-    const mineCard = showMine ? `<div class="hm-card" id="hmMine"><h3>내가 올린 활동${myActs.length ? `<small>${myActs.length}개</small>` : ''}</h3>
-      ${myActs.length ? `<ul class="hm-list">${myActs.slice(0, HM_MINE).map(a => `<li><button type="button" class="hm-item new" data-act="${esc(a.id)}">
-          <span class="t">${esc(a.title)}</span><span class="d">${a.since ? '올림 ' + esc(fmtAt(a.since)) : ''}${a.upd && a.upd !== a.since ? ' · 수정 ' + esc(fmtAt(a.upd)) : ''}</span></button></li>`).join('')}</ul>
-        ${myActs.length > HM_MINE ? `<button type="button" class="btn hm-more" data-go="myact">외 ${myActs.length - HM_MINE}개 — 활동별에서 보기</button>` : ''}`
-        : '<p class="hm-none">아직 올린 활동이 없습니다 — 위쪽 「📤 엑셀 올리기」 로 올립니다.</p>'}</div>` : '';
-    const misList = ROLE.master ? allMis : myMis;
-    const misCard = ROLE.master || showMine ? `<div class="hm-card" id="hmMis"><h3>${ROLE.master ? '확인 필요(전체)' : '내 활동 확인 필요'}</h3>
-      <p class="hm-big${misList.length ? '' : ' zero'}">${misList.length ? `${misList.length}줄` : '없음'}</p>
-      ${misList.length ? `<p class="hm-none">반·번호·이름이 편성표와 어긋난 줄입니다.</p><button type="button" class="btn" data-go="chk">확인 필요 보기 →</button>` : ''}</div>` : '';
-    html = `<div class="home" id="home">
-      <section class="hm-news" aria-label="새 소식"><h2>새 소식</h2>
-        <p class="hm-sub">${prev ? `지난번(${esc(fmtAt(prev))})에 보신 뒤 바뀐 것은 <span class="hm-new">새</span>로 진하게, 그 밖에 최근 7일 것은 흐리게 보여 줍니다.` : '최근 7일 동안 올라오거나 바뀐 것입니다.'}</p>
-        <div class="hm-grid">${stuCard}${actCard}${mineCard}${misCard}</div></section>
-      <section class="hm-start"><div class="hm-go"><h2>시작하기</h2>
-        <p class="hm-sub">부서·교과에서 올린 생기부 보조자료를 학생별·활동별로 모아 보는 곳입니다. 아래에서 시작할 곳을 고르세요.</p>${btns}</div>
-        ${resHtml}</section>
-    </div>`;
-  }
-  $('body').innerHTML = html;
+        <button type="button" class="hm-btn" data-go="manual">📖 사용설명서 보기</button></div>`;
+  const grid = [stuCard, actCard, mineCard].filter(Boolean);
+  $('body').innerHTML = isPhone()
+    ? `<div class="home phone" id="home">${hero}${resHtml}<section class="hm-card hm-go"><h3>시작하기</h3>${btns}</section></div>`
+    : `<div class="home" id="home">${hero}
+        ${grid.length ? `<div class="hm-grid${grid.length === 1 ? ' one' : ''}">${grid.join('')}</div>` : ''}
+        <div class="hm-start"><section class="hm-card hm-go"><h3>시작하기</h3>
+          <p class="hm-note">부서·교과에서 올린 생기부 보조자료를 학생별·활동별로 모아 보는 곳입니다. 아래에서 시작할 곳을 고르세요.</p>${btns}</section>
+          ${resHtml}</div>
+      </div>`;
   $('body').scrollTop = 0;
   $('home').onclick = e => {
     const a = e.target.closest('[data-act]');
@@ -4530,7 +4558,7 @@ function renderHome(){
     if (go === 'recent') return homeGo({ view: 'act', asort: '', act: acts[0]?.a.id || '', q: '', fresh: false });
     if (go === 'myact') return homeGo({ view: 'act', asort: '', act: myActs[0]?.id || '', q: '', fresh: false });
     if (go === 'cls') return homeGo({ view: 'cls' });
-    if (go === 'chk') return homeGo({ view: 'chk' });
+    if (go === 'chk') return misOpen().length ? homeGo({ view: 'chk' }) : toast('확인 필요한 줄이 없습니다');
   };
   if (ROLE.home) homeStus(prev, now);
 }
@@ -4545,14 +4573,13 @@ async function homeStus(prev, now){
   if (!HOME) return;
   const hits = sgbHomeStus(docs.filter(Boolean), prev, now);
   const nNew = hits.filter(x => x.isNew).length;
+  const stat = $('hmStatStu');
+  if (stat){ stat.querySelector('strong').textContent = hits.length; if (nNew) stat.insertAdjacentHTML('beforeend', `<em>새 ${nNew}</em>`); }
   const card = $('hmStus');
   if (card) card.innerHTML = `<h3>우리 반(${g}학년 ${c}반)에서 바뀐 학생${hits.length ? `<small>${hits.length}명</small>` : ''}</h3>
     ${hits.length ? `<div class="hm-stus">${hits.map(x => `<button type="button" class="hm-stu${x.isNew ? ' new' : ''}" data-stu="${esc(x.key)}" title="바뀐 활동 ${x.acts.length}개 · ${esc(fmtAt(new Date(x.t).toISOString()))}">
-        ${x.isNew ? '<span class="hm-new">새</span>' : ''}<span class="num">${esc(x.n)}</span>${esc(x.nm)}</button>`).join('')}</div>`
+        <span class="hm-av">${esc(x.n)}</span>${esc(x.nm)}${x.isNew ? '<span class="hm-new">새</span>' : ''}</button>`).join('')}</div>`
       : '<p class="hm-none">최근 7일 동안 내용이 바뀐 학생이 없습니다.</p>'}`;
-  const chip = $('hmStuChip');
-  if (chip) chip.innerHTML = hits.length ? `<button type="button" class="hm-chip${nNew ? ' new' : ''}" data-go="myclass">우리 반 바뀐 학생 ${nNew || hits.length}명</button>` : '';
-  if (chip && !hits.length && !$('hmLine').querySelector('.hm-chip')) chip.innerHTML = '<span class="hm-none" id="hmNone">새 소식 없음</span>';
 }
 async function render(){
   if (st.view === 'draft' || (SOLO && st.view !== 'cls')) st.view = 'stu';   // 예전 「우리 반 작성」 탭 — 이제 「✏️ 작성」. 단독 창은 학생별과 작성 칸의 「📘 반 전체」 만

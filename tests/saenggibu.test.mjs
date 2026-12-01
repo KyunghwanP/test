@@ -1882,13 +1882,16 @@ const adminDone = (p, word) => p.waitForFunction(w => { const a = document.getEl
   const acts = await p.$$eval('#hmActs [data-act]', bs => bs.map(b => b.dataset.act));
   check('새 소식 — 최근 7일 안에 올라오거나 바뀐 활동(로봇 수정), 8일 전에 바뀐 것은 없음', acts.includes(rb.id) && !acts.includes(off.id)
     && (await txt(p, `#hmActs [data-act="${rb.id}"]`)).includes('수정'), acts);
-  check('— 처음 연 기기라 「새」 없이 「최근 7일」 안내', !(await p.$('#hmActs .hm-item.new')) && (await txt(p, '.hm-news .hm-sub')).includes('최근 7일'));
+  await p.waitForFunction(() => document.querySelector('#hmStatStu strong')?.textContent !== '…', null, { timeout: 8000 }).catch(() => {});
+  check('맨 위 파란 요약 — 바뀐 활동 수 · 우리 반 바뀐 학생 수(1명)', (await txt(p, '#hmStatAct strong')) === String(acts.length) && (await txt(p, '#hmStatStu strong')) === '1'
+    && !(await p.$('#hmMis')), [await txt(p, '#hmStatAct'), await txt(p, '#hmStatStu')]);
+  check('— 처음 연 기기라 「새」 없이 「최근 7일」 안내', !(await p.$('#hmActs .hm-item.new')) && (await txt(p, '.hm-hero .hm-sub')).includes('최근 7일'));
   await p.waitForSelector('#hmStus .hm-stu, #hmStus .hm-none', { timeout: 8000 }).catch(() => {});
   const stus = await p.$$eval('#hmStus [data-stu]', bs => bs.map(b => b.dataset.stu));
   check('담임 — 「우리 반(1학년 1반)에서 바뀐 학생」 은 자기 줄이 바뀐 1-1-1 만(1-1-2 는 없음)', stus.join() === '1-1-1'
     && (await txt(p, '#hmStus h3')).includes('1학년 1반'), [stus, await txt(p, '#hmStus')]);
   check('시작 단추 — 우리 반 보기(1학년 1반) · 학생별 · 활동별 · 우리 반 생기부' + (kimActs.length ? ' · 내 활동 보기' : ''),
-    (await txt(p, '[data-go="myclass"]')).includes('1학년 1반') && !!(await p.$('[data-go="stu"]')) && !!(await p.$('[data-go="act"]'))
+    (await txt(p, '.hm-btns [data-go="myclass"]')).includes('1학년 1반') && !!(await p.$('[data-go="stu"]')) && !!(await p.$('[data-go="act"]'))
     && !!(await p.$('[data-go="cls"]')) && !!(await p.$('[data-go="myact"]')) === !!kimActs.length, kimActs.length);
   check('— 이 선생님이 올린 활동 칸(' + kimActs.length + '개)', kimActs.length ? (await p.$$('#hmMine [data-act]')).length === Math.min(6, kimActs.length) : !(await p.$('#hmMine')));
   check('처음 쓰는 기기 — 「이어서 보기」 대신 짧은 쓰임 안내', !(await p.$('[data-go="resume"]')) && (await txt(p, '#hmResume')).includes('처음이신가요'));
@@ -1908,9 +1911,14 @@ const adminDone = (p, word) => p.waitForFunction(w => { const a = document.getEl
   await p.waitForSelector('#home');
   check('다시 열어도 안내판 먼저(지난번 학생으로 저절로 가지 않음)', !(await p.$('#stuOut')) && (await txt(p, '#hmResume')).includes('1학년 1반 1번'), await txt(p, '#hmResume'));
   check('— 지난번 연 뒤 바뀐 활동은 진하게 「새」, 그 전 것은 흐리게', !!(await p.$(`#hmActs .hm-item.new[data-act="${rb.id}"] .hm-new`))
-    && (await p.$$('#hmActs .hm-item:not(.new)')).length >= 0 && (await txt(p, '.hm-news .hm-sub')).includes('지난번'));
+    && (await p.$$('#hmActs .hm-item:not(.new)')).length >= 0 && (await txt(p, '.hm-hero .hm-sub')).includes('지난번'));
   await p.waitForSelector('#hmStus .hm-stu', { timeout: 8000 }).catch(() => {});
   check('— 우리 반 바뀐 학생에도 「새」', !!(await p.$('#hmStus .hm-stu.new[data-stu="1-1-1"]')));
+  await shot(p, '#home', '7-home-new');
+  await p.evaluate(() => document.documentElement.classList.add('dark'));
+  await p.waitForTimeout(300);                    // 색이 바뀌는 동안(transition) 찍지 않게
+  await shot(p, '#home', '7-home-dark');
+  await p.evaluate(() => document.documentElement.classList.remove('dark'));
   await p.click('[data-go="resume"]');
   await p.waitForSelector('#stuOut .card');
   check('「이어서 보기」 → 지난번 학생(1-1-1)으로', (await p.getAttribute('#views button.on', 'data-view')) === 'stu' && !!(await p.$('#stus .stu.on[data-n="1"]')));
@@ -1921,31 +1929,31 @@ const adminDone = (p, word) => p.waitForFunction(w => { const a = document.getEl
   check('위쪽 탭을 눌러도 안내판을 벗어난다', !(await p.$('#home')));
   check('오류 없음(안내판)', p.errors.length === 0, p.errors);
   await p.context().close();
-  // 부서·교과(담임 아님 · 올린 활동 없음) — 우리 반 칸·단추 없이 내가 올린 활동 · 내 활동 확인 필요
+  // 담임 아님 · 올린 활동 없음 — 우리 반 칸도, 「내가 올린 활동」 · 「내 활동 확인 필요」 칸도 없다(선생님 2026-12-01 「있을 때만」 — 지금은 관리자가 다 올린다)
   const q = await openAs('park@yeungnam.hs.kr', { home: true });
   await q.waitForSelector('#home');
-  check('부서·교과 — 우리 반 칸 없음, 「내가 올린 활동」(아직 없음 안내) · 「내 활동 확인 필요」(없음)', !(await q.$('#hmStus')) && !(await q.$('[data-go="myclass"]'))
-    && (await txt(q, '#hmMine')).includes('아직 올린 활동이 없습니다') && (await txt(q, '#hmMis')).includes('내 활동 확인 필요') && (await txt(q, '#hmMis .hm-big')) === '없음');
+  check('담임 아님 · 올린 활동 없음 — 우리 반 칸 · 내가 올린 활동 · 내 활동 확인 필요 칸 모두 없음(최근 바뀐 활동만)', !(await q.$('#hmStus')) && !(await q.$('[data-go="myclass"]'))
+    && !(await q.$('#hmMine')) && !(await q.$('#hmMis')) && !(await q.$('[data-go="myact"]')) && !!(await q.$('#hmActs')));
   await q.context().close();
   // 관리자 — 확인 필요 전체
   const nMis = (m.mismatch || []).filter(x => !x.moved).length;
   const ad = await openAs(ADMIN, { home: true });
   await ad.waitForSelector('#home');
-  check(`관리자 — 「확인 필요(전체)」 ${nMis}줄, 누르면 확인 필요`, (await txt(ad, '#hmMis h3')).includes('전체')
-    && (await txt(ad, '#hmMis .hm-big')) === (nMis ? `${nMis}줄` : '없음'), await txt(ad, '#hmMis'));
-  if (nMis){ await ad.click('#hmMis [data-go="chk"]'); await ad.waitForSelector('#views button.on[data-view="chk"]', { timeout: 8000 }).catch(() => {});
+  check(`관리자 — 요약에 「확인 필요(전체)」 ${nMis}`, (await txt(ad, '#hmMis span')).includes('전체')
+    && (await txt(ad, '#hmMis strong')) === String(nMis), await txt(ad, '#hmMis'));
+  if (nMis){ await ad.click('#hmMis'); await ad.waitForSelector('#views button.on[data-view="chk"]', { timeout: 8000 }).catch(() => {});
     check('— 「확인 필요 보기」 → 확인 필요 화면', (await ad.getAttribute('#views button.on', 'data-view')) === 'chk'); }
   await ad.context().close();
   // 폰 — 간단히: 새 소식 한 줄 + 이어서 보기 자리 + 시작 단추, 가로로 넘치지 않음
   const ph = await openAs(KIM, { home: true, mobile: true, width: 390 });
   await ph.waitForSelector('#home.phone');
-  await ph.waitForSelector('#hmStuChip .hm-chip', { timeout: 8000 }).catch(() => {});
-  const line = await txt(ph, '#hmLine');
-  check('폰 — 새 소식 한 줄(바뀐 활동 · 우리 반 바뀐 학생), 큰 칸 목록은 없음', line.includes('바뀐 활동') && line.includes('우리 반 바뀐 학생 1명')
-    && !(await ph.$('#hmActs')) && !!(await ph.$('#home [data-go="myclass"]')), line);
+  await ph.waitForFunction(() => document.querySelector('#hmStatStu strong')?.textContent !== '…', null, { timeout: 8000 }).catch(() => {});
+  const line = await txt(ph, '.hm-hero');
+  check('폰 — 새 소식은 요약 숫자만(바뀐 활동 · 우리 반 바뀐 학생 1), 목록 카드는 없음', line.includes('바뀐 활동') && (await txt(ph, '#hmStatStu strong')) === '1'
+    && !(await ph.$('#hmActs')) && !(await ph.$('#hmStus')) && !!(await ph.$('#home [data-go="myclass"]')), line);
   check('— 가로로 넘치지 않음', await ph.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
   await shot(ph, '#home', '7-home-phone');
-  await ph.click('#hmLine [data-go="recent"]');
+  await ph.click('#hmStatAct');
   await ph.waitForSelector('#acts .act');
   check('— 「바뀐 활동」 을 누르면 활동별(최근 순) 맨 위 활동', (await ph.getAttribute('#views button.on', 'data-view')) === 'act'
     && (await ph.getAttribute('#acts .act.on', 'data-id')) === (await ph.getAttribute('#acts .act', 'data-id')));
