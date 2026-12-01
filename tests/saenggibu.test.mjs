@@ -1947,7 +1947,8 @@ const adminDone = (p, word) => p.waitForFunction(w => { const a = document.getEl
   check('— 지난번 연 뒤 바뀐 활동은 진하게 「새」, 그 전 것은 흐리게', !!(await p.$(`#hmActs .hm-item.new[data-act="${rb.id}"] .hm-new`))
     && (await p.$$('#hmActs .hm-item:not(.new)')).length >= 0 && (await txt(p, '.hm-hero .hm-sub')).includes('지난번'));
   await p.waitForSelector('#hmStus .hm-stu', { timeout: 8000 }).catch(() => {});
-  check('— 우리 반 바뀐 학생에도 「새」', !!(await p.$('#hmStus .hm-stu.new[data-stu="1-1-1"]')));
+  check('— 우리 반 바뀐 학생에도 「새」 · 번호 동그라미는 진한 파랑(흰 번호가 읽히게)', !!(await p.$('#hmStus .hm-stu.new[data-stu="1-1-1"]'))
+    && (await p.evaluate(() => getComputedStyle(document.querySelector('#hmStus .hm-stu.new .hm-av')).backgroundImage)).includes('rgb(0, 112, 204)'));
   check('— 「새」 표시는 영어 NEW(선생님 2026-12-01 「새 말고 new」) — 줄 끝 · 요약 숫자 · 안내 문장', (await txt(p, '#hmActs .hm-new')) === 'NEW'
     && (await txt(p, '#hmStatAct em')).startsWith('NEW ') && (await txt(p, '.hm-hero .hm-sub')).includes('NEW') && !(await txt(p, '#home')).includes('「새」'));
   {
@@ -2047,6 +2048,15 @@ const adminDone = (p, word) => p.waitForFunction(w => { const a = document.getEl
   check(`— 폰도 「바뀐 활동 ${nPh}」 → 그 ${nPh}개만`, (await ph.$$('#acts .act')).length === nPh);
   check('— 「바뀐 활동」 을 누르면 활동별(최근 순) 맨 위 활동', (await ph.getAttribute('#views button.on', 'data-view')) === 'act'
     && (await ph.getAttribute('#acts .act.on', 'data-id')) === (await ph.getAttribute('#acts .act', 'data-id')));
+  // 폰은 우리 반 칸이 없다 — 읽기 실패 때 「다시 확인」 이 새 소식 숫자 옆에(GPT 2차 검토 2026-12-01)
+  await ph.context().addInitScript(() => { window.__FAIL_GET__ = r => String(r).startsWith('saenggibuStu/'); });
+  await ph.reload();
+  await ph.waitForSelector('#hmRetry', { timeout: 8000 }).catch(() => {});
+  check('폰 — 학생 자료를 못 읽으면 숫자 「?」 + 숫자 옆 「다시 확인」', (await txt(ph, '#hmStatStu strong')) === '?' && !!(await ph.$('#hmRetry')), await txt(ph, '.hm-hero'));
+  await ph.evaluate(() => { window.__FAIL_GET__ = null; });
+  await ph.click('#hmRetry');
+  await ph.waitForFunction(() => document.querySelector('#hmStatStu strong')?.textContent === '1', null, { timeout: 8000 }).catch(() => {});
+  check('— 누르면 다시 읽어 1명, 「다시 확인」 은 사라진다', (await txt(ph, '#hmStatStu strong')) === '1' && !(await ph.$('#hmRetry')));
   check('오류 없음(안내판 · 폰)', ph.errors.length === 0, ph.errors);
   await ph.context().close();
   if (roles0) STORE['acl/gradeRoles'] = roles0; else delete STORE['acl/gradeRoles'];
