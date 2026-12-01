@@ -277,6 +277,12 @@
   .note b{font-weight:900;margin-right:6px;}
   .note.clamp:not(.open) .nt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--lines,2);overflow:hidden;}
   .note-more{background:none;border:0;color:var(--mon);font-weight:800;font-size:13px;cursor:pointer;padding:2px 0;font-family:inherit;}
+  /* 학생 글(학생보고서 · 자기 평가서 …) 보기 · 입력 경로 보기 — 글씨만 있어 눈에 안 띄었다(선생님 2026-12-01) → 옅은 파랑 알약 단추. 「더보기」 는 그대로 */
+  details:not(.form-dl) > summary{display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-family:inherit;font-weight:800;
+    color:#0070CC;background:#EAF5FF;border:1px solid #CCE8FF;border-radius:999px;transition:background .1s ease;}
+  details:not(.form-dl) > summary:hover{background:#CCE8FF;color:#005499;}
+  html.dark details:not(.form-dl) > summary{background:#10243A;border-color:#1B3A5C;color:#7CC3FF;}
+  html.dark details:not(.form-dl) > summary:hover{background:#1B3A5C;color:#fff;}
   html.dark .note{color:#FDBA74;}
   .body{margin-top:12px;font-size:16px;line-height:1.85;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere;
     background:var(--paper-soft);border-radius:10px;padding:13px 15px;cursor:copy;border:1px solid transparent;}
@@ -286,8 +292,10 @@
   .grp .gb{font-weight:700;}
   .grp .gb.over{color:var(--warn);font-weight:800;}
   details{margin-top:10px;}
-  details summary{cursor:pointer;color:var(--ink-soft);font-weight:700;font-size:14px;padding:2px 0;}
-  details summary:hover{color:var(--ink);}
+  details:not(.form-dl) > summary{list-style:none;font-size:14px;padding:6px 16px 6px 12px;}
+  details:not(.form-dl) > summary::-webkit-details-marker{display:none;}
+  details:not(.form-dl) > summary::before{content:'▸';font-size:12px;transition:transform .15s ease;}
+  details[open]:not(.form-dl) > summary::before{transform:rotate(90deg);}
   details .txt{white-space:pre-wrap;font-size:15px;line-height:1.8;padding:8px 2px 2px;word-break:keep-all;overflow-wrap:anywhere;}
   .ex{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 14px;font-size:15px;margin-top:12px;}
   .ex dt{color:var(--ink-soft);font-weight:700;}

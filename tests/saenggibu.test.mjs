@@ -1187,6 +1187,8 @@ STORE = { 'students/main': { students: [...ROSTER, { grade: 1, room: 1, num: 3, 
   await p.click('#stuOut .card .body');
   check('문안 상자를 눌러도 복사된다', await p.evaluate(() => window.__copied) === '로봇 코딩 캠프에 참여하여 센서 제어를 익힘.');
   check('학생 글(자기 평가서)은 접어 둔다', (await p.$$('#stuOut details')).length >= 1 && !(await p.isVisible('#stuOut details .txt')));
+  check('— 「… 보기」 는 눈에 띄는 옅은 파랑 알약 단추(선생님 2026-12-01)', await p.$eval('#stuOut details > summary', el => {
+    const c = getComputedStyle(el); return c.backgroundColor === 'rgb(234, 245, 255)' && c.color === 'rgb(0, 112, 204)' && parseFloat(c.borderTopLeftRadius) > 20; }));
   const vcard = await p.$$eval('#stuOut .card', cs => cs.map(c => c.textContent).find(t => t.includes('헌혈')) || '');
   check('봉사처럼 기재 칸이 없으면 칸 이름과 값으로', vcard.includes('시작일자') && vcard.includes('2026.04.10.'), vcard);
 
