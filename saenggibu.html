@@ -1759,8 +1759,8 @@ function sgbFreshRow(a, it, key, seen = {}, now = Date.now(), rel = null){
   const lk = sgbRelKind(a, rel);
   let k = 'mod', v = 0;
   if (lk){ k = lk; v = Date.parse(rel.at); }
+  else if (sgbNewish(a, rel)){ k = 'new'; v = sgbEff(it?.u > a.since ? it.u : a.since, rel); }   // 처음 올린 지 1주일 안 — 다시 올려도 NEW
   else if (it?.u) v = sgbEff(it.u, rel);
-  else if (a.since && a.since === a.upd){ k = 'new'; v = sgbEff(a.since, rel); }
   if (!v) return '';
   const recent = now - v < SGB_FRESH_DAYS * 864e5;
   const saw = seen[`${a.id}@${key}`];
@@ -1796,7 +1796,7 @@ function sgbStuChip(items, actOf, seenAt = '', rel = null, now = Date.now()){
     if (!a) continue;
     const lk = sgbRelKind(a, rel), vol = sgbIsVolunteer(a);   // 봉사는 NEW 만(선생님 2026-12-02)
     if (lk){ if (!(vol && lk === 'mod')) cands.push([lk, Date.parse(rel.at)]); continue; }
-    if (a.since && a.since === a.upd) cands.push(['new', sgbEff(a.since, rel)]);
+    if (sgbNewish(a, rel)){ cands.push(['new', sgbEff(it.u > a.since ? it.u : a.since, rel)]); continue; }
     if (it.u && it.u > (a.since || '') && !vol) cands.push(['mod', sgbEff(it.u, rel)]);
   }
   return sgbChipPick(cands, seenAt, rel, now);
@@ -1824,6 +1824,12 @@ function sgbEff(t, rel){
   if (!v) return 0;
   return rel?.at && v < Date.parse(rel.at) ? 0 : v;
 }
+// 처음 올린 지 1주일 안에 다시 올린 것은 아직 NEW(선생님 2026-12-03 「행특이 새로 들어온 건데 왜 NEW 가 안 떠」 — 올리고 25초 뒤
+// 고쳐 올려서 since ≠ upd 라 「수정」 으로 보고, 그 학생 줄은 그대로라 이름 옆에 아무 칩도 없었다). 배포(rel.at) 앞에 처음 올린 것은 아님
+function sgbNewish(a, rel){
+  const s = sgbEff(a?.since, rel);
+  return !!s && (Date.parse(a.upd || '') || s) - s < SGB_FRESH_DAYS * 864e5;
+}
 function sgbRelKind(a, rel){
   if (!a || !rel?.at) return '';
   if (Date.parse(a.upd || a.since || '') > Date.parse(rel.at)) return '';
@@ -1833,7 +1839,7 @@ function sgbRelKind(a, rel){
 // 봉사 활동은 NEW 만 — 「수정」 은 띄우지 않는다(선생님 2026-12-02 「봉사활동엔 NEW 만 띄우자」)
 function sgbActNews(a, rel){
   const lk = sgbRelKind(a, rel);
-  const n = lk ? [lk, Date.parse(rel.at)] : (v => v ? [a.since && a.since === a.upd ? 'new' : 'mod', v] : null)(sgbEff(a?.upd, rel));
+  const n = lk ? [lk, Date.parse(rel.at)] : (v => v ? [sgbNewish(a, rel) ? 'new' : 'mod', v] : null)(sgbEff(a?.upd, rel));
   return n && n[0] === 'mod' && sgbIsVolunteer(a) ? null : n;
 }
 function sgbFresh(a, seen = {}, now = Date.now(), rel = null){
@@ -1854,7 +1860,7 @@ function sgbHomeAt(at, prev, now = Date.now(), rel = null){
 // 최근 올라오거나 바뀐 활동 — 바뀐 때(upd, 없으면 since) 최근 것부터. kind: 처음 올림(new) · 내용이 바뀜(mod)
 function sgbHomeActs(acts, prev, now = Date.now(), rel = null){
   return (acts || []).map(a => { const lk = sgbRelKind(a, rel), h = lk ? sgbHomeAt(rel.at, prev, now) : sgbHomeAt(a.upd || a.since, prev, now, rel);
-    return h && { a, ...h, kind: lk || (a.since && a.upd && a.since !== a.upd ? 'mod' : 'new') }; })
+    return h && { a, ...h, kind: lk || (a.since && a.upd && a.since !== a.upd && !sgbNewish(a, rel) ? 'mod' : 'new') }; })
     .filter(x => x && !(x.kind === 'mod' && sgbIsVolunteer(x.a))).sort((x, y) => y.t - x.t);
 }
 // 우리 반에서 바뀐 학생 — 학생 문서(saenggibuStu)의 줄마다 바뀐 때(u, sgbRowUpd). docs: [{ key, n, nm, items }]
@@ -2292,11 +2298,12 @@ function sgbBuildDocs(parsed, partBytes = SGB_PART_BYTES){
   // k: 그 학생의 자료 건수(명단 옆 숫자). 명단 칩을 학생 문서를 읽지 않고 그리게(Firebase 읽기를 아끼려고 — 선생님 2026-12-02) —
   // nw: 그 학생이 든 활동이 처음 올라온 가장 늦은 때(since), md: 그 학생 줄이 처음 올린 뒤에 바뀐 가장 늦은 때(u). 없으면 안 적는다
   const sinceOf = new Map(parsed.activities.map(a => [a.id, a.since || '']));
+  const late = (u, s) => !s || Date.parse(u) - Date.parse(s) >= SGB_FRESH_DAYS * 864e5;   // 처음 올린 지 1주일 안에 바뀐 줄은 NEW 로 둔다(sgbNewish)
   const volIds = new Set(parsed.activities.filter(sgbIsVolunteer).map(a => a.id));   // 봉사는 NEW 만 — md(수정)에 안 넣는다
   for (const st of parsed.students){
     const e = { n: st.n, nm: st.nm, k: st.items.length };
     let nw = '', md = '';
-    for (const it of st.items){ const s = sinceOf.get(it.a) || ''; if (s > nw) nw = s; if (it.u && it.u > s && it.u > md && !volIds.has(it.a)) md = it.u; }
+    for (const it of st.items){ const s = sinceOf.get(it.a) || ''; if (s > nw) nw = s; if (it.u && it.u > s && it.u > md && !volIds.has(it.a) && late(it.u, s)) md = it.u; }
     if (nw) e.nw = nw;
     if (md) e.md = md;
     (roster[st.g + '-' + st.c] = roster[st.g + '-' + st.c] || []).push(e);

@@ -899,6 +899,24 @@ console.log('\n[첫 화면 새 소식]');
       const ro = P.sgbBuildDocs(bp).meta.roster['1-1'];
       check('— 올릴 때 명단에 학생마다 nw · md 를 남긴다(학생 문서를 안 읽고 칩)', ro[0].nw === d(2) && ro[0].md === d(1) && ro[1].nw === d(30) && !ro[1].md, ro);
     }
+    {
+      // 신고(선생님 2026-12-03 「행특이 새로 들어온 건데 왜 NEW 가 안 떠」): 12/2 13:30 배포 → 13:52:04 행특 처음 올림 → 25초 뒤 고쳐 다시 올림.
+      // since ≠ upd 라 「수정」 으로 보고, 그 학생 줄은 안 바뀌어 이름 옆에 아무 칩도 없었다 → 처음 올린 지 1주일 안이면 다시 올려도 NEW
+      const at = '2026-12-02T04:30:11.544Z', n2 = Date.parse('2026-12-03T00:30:00Z');
+      const rr = { at, new: [], mod: [], stu: {} };
+      const H = { id: 'h1', tags: ['행'], title: '감사 편지', since: '2026-12-02T04:52:04.862Z', upd: '2026-12-02T04:52:29.520Z', byClass: { '1-9': 3 } };
+      const ofh = id => ({ h1: H })[id];
+      check('— 배포 뒤 처음 올리고 곧 고쳐 올린 활동: 줄이 그대로인 학생도 · 바뀐 학생도 NEW(명단 · 학생 카드 · 활동 · 반 · 첫 화면)',
+        P.sgbStuChip([{ a: 'h1' }], ofh, '', rr, n2) === 'new' && P.sgbStuChip([{ a: 'h1', u: H.upd }], ofh, '', rr, n2) === 'new'
+        && P.sgbFreshRow(H, { a: 'h1' }, '1-9-4', {}, n2, rr) === 'new' && P.sgbFreshRow(H, { a: 'h1', u: H.upd }, '1-9-4', {}, n2, rr) === 'new'
+        && P.sgbFresh(H, {}, n2, rr) === 'new' && P.sgbClassChip('1-9', [H], '', rr, n2) === 'new' && P.sgbHomeActs([H], '', n2, rr)[0]?.kind === 'new');
+      const bh = { activities: [H], schedules: [], actRows: new Map([['h1', [{ g: 1, c: 9, n: 4, nm: '가', b: 'x', u: H.upd }]]]),
+        students: [{ g: 1, c: 9, n: 4, nm: '가', items: [{ a: 'h1', b: 'x', u: H.upd }] }] };
+      const rh = P.sgbBuildDocs(bh).meta.roster['1-9'][0];
+      check('— 명단 nw · md 도 같게: 처음 올린 지 1주일 안에 바뀐 줄은 md(수정)로 안 남긴다', rh.nw === H.since && !rh.md, rh);
+      const L = { id: 'h2', tags: ['행'], since: '2026-11-20T00:00:00Z', upd: '2026-12-02T05:00:00Z' };
+      check('— 처음 올린 지 1주일이 지나 고친 것은 그대로 「수정」', P.sgbFresh(L, {}, n2, rr) === 'mod' && P.sgbStuChip([{ a: 'h2', u: L.upd }], () => L, '', rr, n2) === 'mod');
+    }
     const acts = [{ ...A.n1, byClass: { '1-1': 3 } }, { ...A.m1, byClass: { '1-2': 1 } }, { ...A.o1, byClass: { '1-3': 2 } }];
     check('반 칩 — 그 반에 줄이 있는 활동으로(고른 NEW → NEW, 고른 수정 → 수정, 고르지 않은 옛 것 → 없음), 연 뒤에는 빠진다',
       P.sgbClassChip('1-1', acts, '', rel, now) === 'new' && P.sgbClassChip('1-2', acts, '', rel, now) === 'mod' && P.sgbClassChip('1-3', acts, '', rel, now) === ''
@@ -1997,6 +2015,8 @@ const adminDone = (p, word) => p.waitForFunction(w => { const a = document.getEl
   const off = m.activities.find(a => a.sheet === '<자>생활(학생회 임원)');                 // 8일 전에 바뀜 — 안 본 사람에겐 보여야
   off.since = new Date(Date.now() - 20 * 864e5).toISOString(); off.upd = new Date(Date.now() - 8 * 864e5).toISOString();
   const flex = m.activities.find(a => a.sheet.includes('수업량'));
+  // 로봇은 이 검사에서 올린 뒤 곧 고쳐 올렸다 — 처음 올린 지 1주일 안이면 다시 올려도 NEW 라(선생님 2026-12-03), 「수정」 을 보려고 처음 올린 때를 20일 전으로
+  m.activities.find(a => a.sheet.includes('로봇')).since = new Date(Date.now() - 20 * 864e5).toISOString();
   delete flex.since; delete flex.upd; delete flex.by;                                      // 날짜 없는 옛 기록
   const rbId = m.activities.find(a => a.sheet.includes('로봇')).id, mathId = m.activities.find(a => a.sheet.includes('수학')).id;
   const p = await openAs(KIM);
