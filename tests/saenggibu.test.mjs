@@ -2214,6 +2214,30 @@ const adminDone = (p, word) => p.waitForFunction(w => { const a = document.getEl
     check('— 학생 화면: 「NEW」 로 고른 활동 카드와 참여한 활동 목록에 NEW(선생님 2026-12-02 「기록에는 왜 안 뜨냐」)',
       (await txt(ad, `#stuOut .card[data-a="${math.id}"] .card-h .fresh`)) === 'NEW' && (await txt(ad, `#sActs [data-go="${math.id}"] .fresh`)) === 'NEW',
       await txt(ad, `#stuOut .card[data-a="${math.id}"] .card-h`));
+    // 봉사 — 활동별로 나눠 보지 않아도 누가기록 표의 줄마다 NEW(선생님 2026-12-02)
+    const volA = m.activities.find(x => (x.tags || []).includes('누') && /봉사/.test((x.area || '') + x.title) && !/프로젝트/.test(x.sheet + x.title));
+    if (volA){
+      await ad.click('#admBtn');
+      await ad.waitForSelector('#relBox');
+      await ad.selectOption(`#admPanel select.rel-pick[data-id="${math.id}"]`, '');
+      await ad.selectOption(`#admPanel select.rel-pick[data-id="${off.id}"]`, '');
+      await ad.selectOption(`#admPanel select.rel-pick[data-id="${volA.id}"]`, 'new');
+      await ad.click('#relGo');
+      await ad.waitForFunction(() => (document.getElementById('relNow')?.textContent || '').includes('NEW 1 · 수정 0'), null, { timeout: 8000 }).catch(() => {});
+      const vk = Object.keys((await ad.evaluate(() => window.__FS__['saenggibu/rel']))?.stu || {})[0] || '';
+      const [vg, vc, vn] = vk.split('-');
+      await ad.click('#admClose');
+      await ad.click('#views [data-view="stu"]');
+      await ad.waitForSelector(`#clsPane .cl-item[data-k="${vg}-${vc}"]`);
+      await ad.click(`#clsPane .cl-item[data-k="${vg}-${vc}"]`);
+      await ad.waitForSelector(`#stus .stu[data-n="${vn}"]`);
+      await ad.click(`#stus .stu[data-n="${vn}"]`);
+      await ad.waitForSelector('#stuOut .card.vol', { timeout: 8000 }).catch(() => {});
+      const vr = await ad.$$eval('#stuOut .card.vol table.neis tbody tr', (trs, t) => trs.map(tr => [tr.title === t, tr.querySelector('.c-content .fresh')?.textContent || '']), volA.title);
+      check('— 봉사 누가기록 표: 머리에 NEW, NEW 로 고른 활동의 줄마다 NEW, 다른 활동 줄에는 없음, 칸 복사 값에는 안 섞임',
+        (await txt(ad, '#stuOut .card.vol .card-h .fresh')) === 'NEW' && vr.length > 0 && vr.every(([mine, f]) => f === (mine ? 'NEW' : '')) && vr.some(([mine]) => mine)
+        && !(await ad.$$eval('#stuOut .card.vol td[data-cp]', ts => ts.some(t => t.dataset.cp.includes('NEW')))), { vk, vr });
+    } else check('(봉사 누가기록 칩 검사 자료 — 봉사 활동이 있어야)', false);
     check('오류 없음(이번 배포 · 학생 화면)', ad.errors.length === 0, ad.errors);
   }
   await ad.context().close();

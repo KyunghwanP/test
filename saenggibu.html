@@ -3355,11 +3355,13 @@ async function renderStuOut(){
   // 「활동별로 나눠 보기」를 누르면 원래 활동 카드들이 펼쳐진다.
   const vol = sgbVolunteerRows(items, actById);
   // 표 머리에 NEW · 수정 — 표에 든 봉사 활동마다 보고, 둘 다 있으면 둘 다(누르면 어느 활동인지 title 로)
+  // 줄마다도 — 그 줄이 든 활동이 NEW 면 NEW, 수정이면 수정(선생님 2026-12-02 「활동별 말고 기본 표에서 NEW · 수정을 볼 수 있게」)
+  const volKind = {};
   const volFresh = (() => {
     const by = { new: [], mod: [] };
     for (const id of new Set(vol.map(r => r.srcId))){
-      const a = actById(id), it = items.find(x => x.a === id), f = a && it ? freshRowOf(a, it, key) : '';
-      if (f) by[f].push(a.title);
+      const a = actById(id), it = items.find(x => x.a === id && freshRowOf(a, x, key)), f = a && it ? freshRowOf(a, it, key) : '';
+      if (f){ by[f].push(a.title); volKind[id] = f; }
     }
     return ['new', 'mod'].filter(f => by[f].length).map(f => `<span class="fresh ${f}" title="${esc(by[f].join(', '))}">${f === 'new' ? 'NEW' : '수정'}</span>`).join('');
   })();
@@ -3370,7 +3372,7 @@ async function renderStuOut(){
         .map(a => noteHtml({ note: `[${a.title}] ${a.note}` })).join('')}
       <div class="neis-wrap"><table class="neis"><colgroup>${['start', 'end', 'area', 'content', 'type', 'place', 'hours', 'total'].map(k => `<col class="c-${k}">`).join('')}</colgroup><thead><tr>${SGB_VOL_COLS.map((c, i) => `<th${i >= 6 ? ' class="r"' : ''}>${esc(c)}</th>`).join('')}</tr></thead><tbody>
         ${vol.map(r => `<tr title="${esc(r.src)}"${r.mis ? ' class="mis-row"' : ''}>${['start', 'end', 'area', 'content', 'type', 'place', 'hours'].map(k =>
-          `<td class="c-${k}"${r[k] ? ` data-cp="${esc(r[k])}"` : ''}>${esc(r[k])}${k === 'content' && r.mis ? rowMis(r.mis, r.borrow) : ''}</td>`).join('')}<td class="c-total">${r.total}</td></tr>`).join('')}
+          `<td class="c-${k}"${r[k] ? ` data-cp="${esc(r[k])}"` : ''}>${esc(r[k])}${k === 'content' && volKind[r.srcId] ? `<span class="fresh ${volKind[r.srcId]}" title="${esc(r.src)} — ${volKind[r.srcId] === 'new' ? '새로 올라옴' : '이 학생 내용이 바뀜'}">${volKind[r.srcId] === 'new' ? 'NEW' : '수정'}</span>` : ''}${k === 'content' && r.mis ? rowMis(r.mis, r.borrow) : ''}</td>`).join('')}<td class="c-total">${r.total}</td></tr>`).join('')}
       </tbody></table></div>
       <button type="button" class="btn" id="volSplitBtn" aria-expanded="false">활동별로 나눠 보기 ▾</button>
       <div class="vol-split" id="volSplit" hidden>${items.filter(it => sgbIsVolunteer(actById(it.a))).map(it => itemCard(actById(it.a), it, { key })).join('')}</div>
