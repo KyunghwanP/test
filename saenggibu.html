@@ -2127,15 +2127,36 @@ function sgbExportPlan(meta, rowsById, forms = {}){
       .map((k, i) => k ?? String(i));
     const heights = keys.map(k => (form.hts || {})[k] || null);
     const cnt = kind === 'sch' ? list.filter(r => (r.v || []).some(Boolean)).length : list.length;
-    ents.push({ grp, idx, sheet: { name, grp, tab: { argb: SGB_XL_GROUPS[grp].c }, form, rows: list.map((r, k) => sgbRowValues(form.roles, r, k)), heights, keys, styled: !!forms[a.id] },
+    ents.push({ grp, idx, kind, a, list, keys, form,
+      sheet: { name, grp, tab: { argb: SGB_XL_GROUPS[grp].c }, form, rows: list.map((r, k) => sgbRowValues(form.roles, r, k)), heights, keys, styled: !!forms[a.id] },
       toc: [SGB_XL_GROUPS[grp].t, a.title, a.dept, a.area, cnt, name, a.file || ''] });
   });
+  // 봉사활동 누가기록은 한 시트로 — 프로젝트 봉사만 따로(선생님 2026-12-02 「봉사는 프로젝트봉사 1개 · 봉사활동 1개 두 개만」,
+  // 「봉사활동에 해당하는 누가기록만」 — 독서 같은 다른 누가기록은 그대로). 바탕은 원래 봉사 시트(이름에 봉사 · 원본 양식 있는 것),
+  // 다른 봉사 시트의 줄은 같은 이름의 칸 → 같은 뜻의 칸(시작일자 · 시간 · 봉사활동내용 …)으로 옮겨 뒤에 붙인다. 어느 활동인지는 '활동명' 칸에
+  const vol = ents.filter(e => e.kind === 'act' && sgbIsVolunteer(e.a) && !/프로젝트/.test(`${e.a.sheet}${e.a.title}`));
+  if (vol.length > 1){
+    const main = vol.find(e => /봉사/.test(e.a.sheet) && e.sheet.styled) || vol.find(e => e.sheet.styled) || vol[0];
+    const tx = main.a.extra || [];
+    const move = (e, r) => {
+      const sx = e.a.extra || [];
+      return { ...r, x: tx.map(lab => {
+        let j = sx.findIndex(l => sgbNorm(l) === sgbNorm(lab));
+        if (j < 0 && sgbVolField(lab)) j = sx.findIndex(l => sgbVolField(l) === sgbVolField(lab));
+        return j >= 0 ? (r.x || [])[j] ?? '' : /활동\s*명/.test(lab) ? e.a.title : '';
+      }) };
+    };
+    const list = [...main.list], keys = [...main.keys], heights = [...main.sheet.heights];
+    for (const e of vol) if (e !== main) for (const r of e.list){ list.push(move(e, r)); keys.push(null); heights.push(null); }
+    Object.assign(main.sheet, { rows: list.map((r, k) => sgbRowValues(main.form.roles, r, k)), keys, heights });
+    for (const e of vol) if (e !== main){ e.toc[5] = main.sheet.name; e.drop = true; }
+  }
   ents.sort((x, y) => x.grp - y.grp || x.idx - y.idx);
   const tocName = sheetName('목차');
   const tocForm = sgbPlainForm({ title: '학교생활기록부 기재 보조자료 — 목차', cols: ['구분', '활동명', '부서', '입력 영역', '건수', '시트', '파일'] }, 'sch');
   tocForm.cols = [null, ...[16, 40, 14, 30, 7, 34, 26].map(w => ({ w, hidden: false }))];
   // 목차가 맨 앞(선생님 2026-12-02), 그다음 영역 차례
-  return [{ name: tocName, grp: -1, tab: { argb: SGB_XL_TOC_TAB }, form: tocForm, rows: ents.map(e => ['', ...e.toc]), heights: [], styled: false }, ...ents.map(e => e.sheet)];
+  return [{ name: tocName, grp: -1, tab: { argb: SGB_XL_TOC_TAB }, form: tocForm, rows: ents.map(e => ['', ...e.toc]), heights: [], styled: false }, ...ents.filter(e => !e.drop).map(e => e.sheet)];
 }
 
 // 활동 조각·원본 양식 문서 이름 — 내용 지문(ver)이 있으면 이름에 붙인다(바뀐 활동은 새 이름으로 써서, 끝나지 않은

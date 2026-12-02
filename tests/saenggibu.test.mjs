@@ -367,6 +367,25 @@ check('영역 묶음 — 창체 일정 0 · 봉사(누) 1 · 자 2 · 자or진 3
   check('— 시트 탭 색은 영역마다 하나(같은 영역은 같은 색, 다른 영역은 다른 색) · 목차는 짙은 회색',
     plan.slice(1).every(x => (cs.get(x.grp) ?? cs.set(x.grp, x.tab.argb).get(x.grp)) === x.tab.argb && x.tab.argb === P.SGB_XL_GROUPS[x.grp].c)
     && new Set(P.SGB_XL_GROUPS.map(x => x.c)).size === P.SGB_XL_GROUPS.length && plan[0].tab.argb === 'FF374151');
+  {
+    // 봉사활동 누가기록은 한 시트로(프로젝트 봉사만 따로, 봉사 아닌 누가기록은 그대로) — 선생님 2026-12-02
+    const V = (id, sheet, title, area, extra) => ({ id, sheet, title, area, extra, tags: ['누'], dept: '창의교육부', count: 1 });
+    const vm = { activities: [
+      V('v1', '<누>창의(봉사)', '교과학습도우미', '봉사활동 누가기록', ['시작일자', '시간', '봉사활동내용', '봉사활동 명']),
+      V('v2', '<누>교무(도서관 봉사)', '도서관 도우미', '봉사활동 누가기록', ['시간', '시작일자', '활동 내용']),
+      V('v3', '<누>창의(프로젝트봉사활동)', '프로젝트 봉사', '봉사활동 누가기록', ['시작일자', '시간', '봉사활동내용']),
+      V('v4', '<누>교무(독서 누가기록)', '독서 활동', '창의적 체험활동 누가기록', ['도서명'])], schedules: [] };
+    const R = (g, c, n, nm, x) => ({ g, c, n, nm, x, i: 0 });
+    const vp = P.sgbExportPlan(vm, { v1: [R(3, 2, 5, '박나래', ['2026.03.09.', '2', '교과학습도우미', ''])], v2: [R(1, 1, 1, '김가람', ['3', '2026.04.01.', '서가 정리'])],
+      v3: [R(2, 1, 1, '이보람', ['2026.05.01.', '4', '하천 정화'])], v4: [R(1, 1, 2, '최다온', ['어린 왕자'])] }, {});
+    const vn = vp.map(x => x.name), vs = vp.find(x => x.name === '<누>창의(봉사)');
+    check('봉사 누가기록 — 봉사활동 시트 하나 + 프로젝트 봉사 하나(도서관 봉사는 봉사 시트로 합침), 독서 누가기록은 따로',
+      vn.includes('<누>창의(봉사)') && vn.includes('<누>창의(프로젝트봉사활동)') && !vn.includes('<누>교무(도서관 봉사)') && vn.includes('<누>교무(독서 누가기록)') && vs.rows.length === 2, vn);
+    const r2 = vs.rows[1].join('|');
+    check('— 합친 줄은 같은 뜻의 칸으로 옮긴다(시작일자 · 시간 · 활동 내용 → 봉사활동내용), 어느 활동인지 「봉사활동 명」 칸에',
+      r2.includes('|1|1|1|김가람|2026.04.01.|3|서가 정리|도서관 도우미'), vs.rows);
+    check('— 목차에는 활동마다 줄이 남고, 합친 활동의 시트 이름은 봉사 시트', vp[0].rows.some(r => r.includes('도서관 도우미') && r.includes('<누>창의(봉사)')), vp[0].rows);
+  }
   check('— 목차 「구분」 은 영역 이름(창체 일정 · 봉사(누가기록) · 자율 또는 진로 …)', plan[0].rows.every((r, i) => r[1] === P.SGB_XL_GROUPS[plan[i + 1].grp].t), plan[0].rows.map(r => r[1]));
 }
 const rp2 = plan.find(x => x.name === robot.sheet);
