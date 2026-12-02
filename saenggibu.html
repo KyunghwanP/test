@@ -297,6 +297,9 @@
   details:not(.form-dl) > summary::before{content:'▸';font-size:12px;transition:transform .15s ease;}
   details[open]:not(.form-dl) > summary::before{transform:rotate(90deg);}
   details .txt{white-space:pre-wrap;font-size:15px;line-height:1.8;padding:8px 2px 2px;word-break:keep-all;overflow-wrap:anywhere;}
+  /* 학생 글(학생보고서 · 자기 평가서 …) — 문안처럼 상자를 누르면 복사(선생님 2026-12-02) */
+  details .txt.self-txt{margin-top:8px;background:var(--paper-soft);border-radius:10px;padding:11px 14px;cursor:copy;border:1px solid transparent;}
+  details .txt.self-txt:hover{border-color:var(--mon);background:var(--today-tint);}
   .ex{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 14px;font-size:15px;margin-top:12px;}
   .ex dt{color:var(--ink-soft);font-weight:700;}
   .ex dd{white-space:pre-wrap;overflow-wrap:anywhere;}
@@ -3064,7 +3067,8 @@ function itemCard(a, it, { who = null, mis = null, to = false, edit = false, key
     <tbody>${ses.rows.map((r, k) => `<tr><td class="n">${k + 1}</td>${r.map(v => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '';
   const body = it.b ? `<div class="body" title="누르면 복사">${esc(it.b)}</div>
     <div class="tools"><button type="button" class="btn line" data-copy>📋 복사</button>${to ? drToHtml(a) : ''}<span>${it.b.length.toLocaleString()}자 · ${sgbNeisBytes(it.b).toLocaleString()}바이트</span></div>` : '';
-  const self = it.s ? `<details><summary>${esc(a.self || '학생 글')} 보기</summary><div class="txt">${esc(it.s)}</div></details>` : '';
+  const self = it.s ? `<details class="self"><summary>${esc(a.self || '학생 글')} 보기</summary><div class="txt self-txt" title="누르면 복사">${esc(it.s)}</div>
+    <div class="tools"><button type="button" class="btn line" data-copy-self>📋 복사</button><span>${it.s.length.toLocaleString()}자 · ${sgbNeisBytes(it.s).toLocaleString()}바이트</span></div></details>` : '';
   const head = who
     ? `<div class="who"><span class="num">${esc(who.g)}-${esc(who.c)}-${esc(who.n)}</span><span class="nm">${esc(who.nm)}</span>
         ${mis && mis.moved ? `<span class="moved-tag">${esc(mis.kind || '학적 변동')}${mis.date ? ' ' + esc(mis.date) : ''}</span>` : ''}
@@ -4806,6 +4810,9 @@ document.body.addEventListener('click', e => {
   // 기재 문안 — 복사 단추나 문안 상자를 누르면(글을 끌어 고르는 중이면 그대로 둔다)
   const b = e.target.closest('[data-copy], .card > .body');
   if (b && !(b.classList.contains('body') && String(getSelection())) ) copyText(b.closest('.card').dataset.b);
+  // 학생 글 — 복사 단추나 펼친 글 상자를 누르면(문안과 같이)
+  const sf = e.target.closest('[data-copy-self], details.self > .self-txt');
+  if (sf && !(sf.classList.contains('self-txt') && String(getSelection()))) copyText(sf.closest('details.self').querySelector('.self-txt').textContent);
   const nm = e.target.closest('.note-more');
   if (nm){ const n = nm.closest('.note'); const open = n.classList.toggle('open'); nm.textContent = open ? '접기 ▴' : '더보기 ▾'; return; }
   const f = e.target.closest('.neis td[data-cp]');

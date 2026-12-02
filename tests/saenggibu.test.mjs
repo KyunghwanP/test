@@ -1251,6 +1251,20 @@ STORE = { 'students/main': { students: [...ROSTER, { grade: 1, room: 1, num: 3, 
   await p.click('#stuOut .card .body');
   check('문안 상자를 눌러도 복사된다', await p.evaluate(() => window.__copied) === '로봇 코딩 캠프에 참여하여 센서 제어를 익힘.');
   check('학생 글(자기 평가서)은 접어 둔다', (await p.$$('#stuOut details')).length >= 1 && !(await p.isVisible('#stuOut details .txt')));
+  {
+    // 학생 글도 문안처럼 눌러서 복사(선생님 2026-12-02)
+    const sd = '#stuOut .card details.self';
+    await p.click(`${sd} > summary`);
+    await p.evaluate(() => { window.__copied = ''; });
+    await p.click(`${sd} .self-txt`);
+    check('학생 글 — 펼친 글 상자를 누르면 복사된다', await p.evaluate(() => window.__copied) === '로봇에 관심이 있어 참여함.', await p.evaluate(() => window.__copied));
+    await p.evaluate(() => { window.__copied = ''; });
+    await p.click(`${sd} [data-copy-self]`);
+    check('— 「📋 복사」 단추로도, 글자 수 · 바이트도 보인다', await p.evaluate(() => window.__copied) === '로봇에 관심이 있어 참여함.'
+      && (await txt(p, `${sd} .tools`)).includes('자 ·') && (await txt(p, `${sd} .tools`)).includes('바이트'), await txt(p, `${sd} .tools`));
+    await p.click(`${sd} > summary`);
+    await p.mouse.move(0, 0);                       // 단추 위에 마우스가 남으면 아래 색 검사가 「올려 둔 색」 을 본다
+  }
   check('— 「… 보기」 는 눈에 띄는 옅은 파랑 알약 단추(선생님 2026-12-01)', await p.$eval('#stuOut details > summary', el => {
     const c = getComputedStyle(el); return c.backgroundColor === 'rgb(234, 245, 255)' && c.color === 'rgb(0, 112, 204)' && parseFloat(c.borderTopLeftRadius) > 20; }));
   const vcard = await p.$$eval('#stuOut .card', cs => cs.map(c => c.textContent).find(t => t.includes('헌혈')) || '');
