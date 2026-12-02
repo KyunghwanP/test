@@ -3199,7 +3199,16 @@ const freshChip = f => f ? `<span class="fresh ${f}" title="최근 7일 안에 $
 // 반 칩 — 그 반 학생 가운데 NEW 가 하나라도 있으면 NEW, 아니면 수정
 const stuChipOf = (items, key) => sgbStuChip(items, actById, SEEN['@' + key], REL);
 const rosterChip = (r, k) => sgbRosterChip(r, `${k}-${r.n}`, SEEN[`@${k}-${r.n}`], REL);
-// 명단 칩 하나를 다시 그린다(학생을 열어 본 뒤)
+// 명단 칩 — 먼저 명단에 적힌 값(nw · md · 이번 배포 학생 표)으로 바로 그리고, 그 반 학생 문서를 한 번 읽어 정확히 다시 그린다
+// (선생님 2026-12-02 「읽어도 돼, 기능이 들어가는 게 중요」 — 예전에 올린 자료는 명단에 nw · md 가 없다). 읽은 학생은 다시 안 읽는다
+async function stuChipsLoad(list){
+  const seq = stuChipsLoad.seq = (stuChipsLoad.seq || 0) + 1;
+  await Promise.all(list.filter(r => r.cnt || r.warn).map(async r => {
+    let d = null;
+    try { d = await loadStudent(`${r.k}-${r.n}`); } catch (e) { return; }
+    if (seq === stuChipsLoad.seq) stuChipSet(r.k, r.n, stuChipOf(d?.items, `${r.k}-${r.n}`));
+  }));
+}
 function stuChipSet(k, n, f){
   const b = document.querySelector(`#stus .stu[data-k="${k}"][data-n="${n}"]`);
   if (!b) return;
@@ -3284,6 +3293,7 @@ async function renderStu(){
   };
   $('listOffBtn').onclick = () => { st.listOff = true; save(); listApply(); };
   drFracApply(); drSplitWire(); listApply();
+  if (!q) stuChipsLoad(list);
 
   if (st.n) await renderStuOut();
 }
@@ -3423,8 +3433,7 @@ async function renderStuOut(){
   markSeen([...new Set(items.map(it => it.a))].map(actById));   // 꼬리표는 그린 뒤에 — 이번에는 보이고 다음부터 빠진다
   markSeenRows(items, key);
   markSeenStu(key);
-  { const r = (rosterView()[`${st.g}-${st.c}`] || []).find(x => String(x.n) === String(st.n));   // 열어 봤으니 명단 칩을 다시(1주일이 지났으면 빠진다)
-    if (r) stuChipSet(`${st.g}-${st.c}`, st.n, rosterChip(r, `${st.g}-${st.c}`)); }
+  stuChipSet(`${st.g}-${st.c}`, st.n, stuChipOf(items, key));   // 열어 봤으니 명단 칩을 다시(1주일이 지났으면 빠진다)
   // 사진 — 작은 것(반 문서)을 먼저, 고화질(워커)이 오면 바꿔 끼운다. 누르면 크게
   (async () => {
     const g = parseInt(st.g, 10), c = parseInt(st.c, 10), n = parseInt(st.n, 10);

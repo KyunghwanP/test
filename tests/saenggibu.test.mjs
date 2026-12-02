@@ -1247,6 +1247,7 @@ STORE = { 'students/main': { students: [...ROSTER, { grade: 1, room: 1, num: 3, 
 
   // 학생별
   await p.waitForSelector('#stus .stu');
+  await p.waitForFunction(() => { const n = document.querySelector('#stus .stu[data-n="1"] .fresh'); return !!n; }, null, { timeout: 8000 }).catch(() => {});
   check('명단 칩 — 방금 올라온 자료가 있는 학생 이름 옆에 「NEW」, 자료 없는 학생(3번)은 없음, 반 목록에는 칩 없음(선생님 2026-12-02 「학생 이름 옆에」)',
     !(await p.$('#clsPane .fresh')) && (await txt(p, '#stus .stu[data-n="1"] .fresh.new')) === 'NEW' && !(await p.$('#stus .stu[data-n="3"] .fresh')),
     await p.$$eval('#stus .stu', bs => bs.map(b => b.textContent.replace(/\s+/g, ' ').trim())));
