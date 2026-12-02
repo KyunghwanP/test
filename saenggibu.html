@@ -1753,15 +1753,19 @@ function sgbRowUpdUpload(parsed, oldRowsById, now){
 }
 // 학생별 꼬리표 — 그 학생 줄이 바뀐 때(u)로(이번 배포에서 「수정」 으로 고른 활동은 배포한 때로). 바뀐 지 7일은 모두에게,
 // 그 뒤에는 이 학생 화면에서 그 활동을 아직 안 본 선생님에게. seen 의 「활동id@학년-반-번호」 = 그 학생 화면에서 본 때
+// 처음 올라온 활동(since = upd)이면 'new'(선생님 2026-12-02 「기록에는 왜 NEW 와 수정이 안 뜨냐」 — 학생 카드 · 봉사 누가기록 표에도)
 function sgbFreshRow(a, it, key, seen = {}, now = Date.now(), rel = null){
   if (!a) return '';
   const lk = sgbRelKind(a, rel);
-  const v = lk === 'mod' ? Date.parse(rel.at) : it?.u ? sgbEff(it.u, rel) : 0;
+  let k = 'mod', v = 0;
+  if (lk){ k = lk; v = Date.parse(rel.at); }
+  else if (it?.u) v = sgbEff(it.u, rel);
+  else if (a.since && a.since === a.upd){ k = 'new'; v = sgbEff(a.since, rel); }
   if (!v) return '';
   const recent = now - v < SGB_FRESH_DAYS * 864e5;
   const saw = seen[`${a.id}@${key}`];
   if (!recent && saw && Date.parse(saw) >= v) return '';
-  return 'mod';
+  return k;
 }
 // 명단 칩(선생님 2026-12-02 「NEW 혹은 수정」) — 그 학생에게 새로 올라온 활동이 있으면 'new', 자기 줄이 바뀌었으면 'mod'(둘 다면 더 늦은 쪽,
 // 같으면 new). 바뀐 지 7일은 모두에게, 이번 배포 기준(rel)이 있으면 7일이 지나도 그 학생 화면을 열어 보기 전까지(선생님 「확인하지 못한 사람은 계속」).
@@ -2986,7 +2990,9 @@ function markSeenRows(items, key){
   try { localStorage.setItem(SEEN_KEY, JSON.stringify(SEEN)); } catch (e) {}
 }
 // 학생별 「수정」 — 그 학생 줄이 바뀌었을 때만(활동의 다른 학생 줄이 바뀐 것으로는 안 뜬다)
-const freshRowHtml = (a, it, key) => sgbFreshRow(a, it, key, SEEN, Date.now(), REL) ? `<span class="fresh mod" title="이 학생 내용이 바뀜 · ${fmtAt(it.u)}">수정</span>` : '';
+const freshRowOf = (a, it, key) => { const f = sgbFreshRow(a, it, key, SEEN, Date.now(), REL); return f === 'new' && !freshNewOn() ? '' : f; };
+const freshRowHtml = (a, it, key) => { const f = freshRowOf(a, it, key);
+  return f ? `<span class="fresh ${f}" title="${f === 'new' ? '새로 올라옴' : '이 학생 내용이 바뀜'}">${f === 'new' ? 'NEW' : '수정'}</span>` : ''; };
 // 「추가」 꼬리표는 당분간 감춘다(선생님 2026-10-30 「보조자료 업로드됐을 때 추가 생기는 거 — 당분간 안 보이게, 일단은」 — 처음 올리면 모든 활동이 새것이라
 // 온통 빨갛다). 다시 보이려면 true. 「수정」(내용이 바뀜)은 그대로. 「추가·수정만」 거르기도 같이 「수정만」
 const SGB_FRESH_NEW = false;
@@ -3348,8 +3354,17 @@ async function renderStuOut(){
   // 봉사활동 누가기록 — 일반 봉사·프로젝트 봉사를 나이스 입력창처럼 날짜 순 한 표로.
   // 「활동별로 나눠 보기」를 누르면 원래 활동 카드들이 펼쳐진다.
   const vol = sgbVolunteerRows(items, actById);
+  // 표 머리에 NEW · 수정 — 표에 든 봉사 활동마다 보고, 둘 다 있으면 둘 다(누르면 어느 활동인지 title 로)
+  const volFresh = (() => {
+    const by = { new: [], mod: [] };
+    for (const id of new Set(vol.map(r => r.srcId))){
+      const a = actById(id), it = items.find(x => x.a === id), f = a && it ? freshRowOf(a, it, key) : '';
+      if (f) by[f].push(a.title);
+    }
+    return ['new', 'mod'].filter(f => by[f].length).map(f => `<span class="fresh ${f}" title="${esc(by[f].join(', '))}">${f === 'new' ? 'NEW' : '수정'}</span>`).join('');
+  })();
   const volHtml = vol.length ? `<div class="card vol">
-      <div class="card-h"><span class="t">봉사활동 누가기록</span><span class="d">${vol.length}건 · 총 ${vol.at(-1).total}시간 · 날짜 순</span></div>
+      <div class="card-h"><span class="t">봉사활동 누가기록${volFresh}</span><span class="d">${vol.length}건 · 총 ${vol.at(-1).total}시간 · 날짜 순</span></div>
       <div class="where">나이스 봉사활동 누가기록과 같은 칸 차례입니다. 칸을 누르면 그 내용이 복사됩니다.</div>
       ${[...new Set(vol.map(r => r.srcId))].map(id => actById(id)).filter((a, i, all) => a && a.note && all.findIndex(b => b.note === a.note) === i)
         .map(a => noteHtml({ note: `[${a.title}] ${a.note}` })).join('')}
@@ -3405,7 +3420,7 @@ async function renderStuOut(){
           <ul>${misItems.map(it => `<li>${esc(actById(it.a)?.title || '')} — 원 자료 「<span class="nw">${esc(sgbMisKey(it._mis))}</span> ${esc(it._mis.nm)}」</li>`).join('')}</ul></div>` : ''}
         ${acts.length ? `<nav class="s-acts" id="sActs" aria-label="참여한 활동"><div class="s-acts-in">
           <div class="s-acts-h">참여한 활동 ${acts.length}</div>
-          <ul>${acts.map(({ a, n }) => `<li><button type="button" data-go="${esc(a.id)}"><span class="an">${titleHtml(a)}${n > 1 ? ` <span class="d">${n}건</span>` : ''}${(() => { const it = items.find(x => x.a === a.id && sgbFreshRow(a, x, key, SEEN)); return it ? freshRowHtml(a, it, key) : ''; })()}</span>${tagHtml(a.tags)}</button></li>`).join('')}</ul>
+          <ul>${acts.map(({ a, n }) => `<li><button type="button" data-go="${esc(a.id)}"><span class="an">${titleHtml(a)}${n > 1 ? ` <span class="d">${n}건</span>` : ''}${(() => { const it = items.find(x => x.a === a.id && freshRowOf(a, x, key)); return it ? freshRowHtml(a, it, key) : ''; })()}</span>${tagHtml(a.tags)}</button></li>`).join('')}</ul>
         </div></nav>` : ''}
       </div>
     </div>

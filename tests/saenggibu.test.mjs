@@ -867,6 +867,9 @@ console.log('\n[첫 화면 새 소식]');
     check('— 배포 앞에 바뀐(고르지 않은) 것은 새 소식 아님, 배포 뒤는 그대로', P.sgbEff(d(20), rel) === 0 && P.sgbEff(d(2), rel) === Date.parse(d(2)) && P.sgbEff(d(20), null) === Date.parse(d(20)));
     check('— 활동 꼬리표: 1주일이 지나도 안 본 선생님에게는 NEW · 수정, 본 선생님에게는 없음, 고르지 않은 옛 것은 없음',
       P.sgbFresh(A.n1, {}, now, rel) === 'new' && P.sgbFresh(A.m1, {}, now, rel) === 'mod' && P.sgbFresh(A.n1, { n1: A.n1.upd }, now, rel) === '' && P.sgbFresh(A.o1, {}, now, rel) === '');
+    check('— 학생 카드: 「NEW」 로 고른 활동은 NEW, 배포 뒤 처음 올라온 활동(7일 안)도 NEW, 고르지 않은 옛 것은 없음(선생님 2026-12-02 「기록에는 왜 안 뜨냐」)',
+      P.sgbFreshRow(A.n1, { a: 'n1' }, '1-1-1', {}, now, rel) === 'new' && P.sgbFreshRow(A.a2, { a: 'a2' }, '1-1-1', {}, now, rel) === 'new'
+      && P.sgbFreshRow(A.o1, { a: 'o1' }, '1-1-1', {}, now, rel) === '' && P.sgbFreshRow(A.n1, { a: 'n1' }, '1-1-1', { 'n1@1-1-1': d(1) }, now, rel) === '');
     check('— 학생 카드: 「수정」 으로 고른 활동은 그 활동의 학생 모두 「수정」(안 본 동안), 본 뒤에는 없음',
       P.sgbFreshRow(A.m1, { a: 'm1' }, '1-1-1', {}, now, rel) === 'mod' && P.sgbFreshRow(A.m1, { a: 'm1' }, '1-1-1', { 'm1@1-1-1': d(1) }, now, rel) === '');
     const I = (...xs) => xs.map(([a, u]) => ({ a, ...(u ? { u } : {}) }));
@@ -2204,6 +2207,14 @@ const adminDone = (p, word) => p.waitForFunction(w => { const a = document.getEl
     const tg = await ad.$$eval('#acts .act', bs => Object.fromEntries(bs.map(b => [b.dataset.id, b.querySelector('.fresh')?.textContent || ''])));
     check('— 활동 목록: 고른 것은 NEW · 수정(8일 전에 바뀐 것도), 고르지 않은 것 가운데 배포 앞의 것은 없음, 거르기 단추 「NEW·수정만」',
       tg[math.id] === 'NEW' && tg[off.id] === '수정' && (await txt(ad, '#freshTg')).startsWith('NEW·수정만'), tg);
+    await ad.click('#views [data-view="stu"]');
+    await ad.waitForSelector('#stus .stu[data-n="1"]');
+    await ad.click('#stus .stu[data-n="1"]');
+    await ad.waitForSelector(`#stuOut .card[data-a="${math.id}"]`, { timeout: 8000 }).catch(() => {});
+    check('— 학생 화면: 「NEW」 로 고른 활동 카드와 참여한 활동 목록에 NEW(선생님 2026-12-02 「기록에는 왜 안 뜨냐」)',
+      (await txt(ad, `#stuOut .card[data-a="${math.id}"] .card-h .fresh`)) === 'NEW' && (await txt(ad, `#sActs [data-go="${math.id}"] .fresh`)) === 'NEW',
+      await txt(ad, `#stuOut .card[data-a="${math.id}"] .card-h`));
+    check('오류 없음(이번 배포 · 학생 화면)', ad.errors.length === 0, ad.errors);
   }
   await ad.context().close();
   // 폰 — 간단히: 새 소식 한 줄 + 이어서 보기 자리 + 시작 단추, 가로로 넘치지 않음
