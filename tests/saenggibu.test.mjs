@@ -120,6 +120,7 @@ async function xlsxFile(name, opts) {
       ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
       ws.properties.tabColor = { argb: 'FFFFFF00' };   // 아래 시트 탭 색
       ws.getRow(6).height = 120;                        // 원본 줄 높이(사람이 맞춰 둔 것)
+      ws.getCell('H7').font = { name: '나눔고딕', size: 14, bold: true, color: { argb: 'FFFF0000' } };   // 표시해 둔 칸(빨강 · 굵게)
     }
   }
   const f = path.join(TMP, name);
@@ -344,7 +345,8 @@ const mform = P.sgbFormOf(ewb.getWorksheet(math.sheet), math, 'act');
   check('— 빈 줄도 줄 자리대로(1번 줄 = 5행) · 본문 병합(A5:D5)도 떠 둔다', sf.rs['1'] != null && sf.dm.includes('A5:D5'), [Object.keys(sf.rs), sf.dm]);
   check('— 같은 서식은 한 번만(칸 서식 · 줄 모양 목록) · Firestore 에 담을 수 있다', sf.sp.length < 12 && sf.rp.length < 6 && !nested(sf), [sf.sp.length, sf.rp.length]);
   const rf = P.sgbFormOf(ewb.getWorksheet(robot.sheet), robot, 'act');
-  check('활동 시트 — 줄 서식은 학생 열쇠로(학년-반-번호#몇 번째), 글꼴은 버린다', rf.rs['1-1-1#0'] != null && !rf.sp.some(x => x.font), Object.keys(rf.rs));
+  check('활동 시트 — 줄 서식은 학생 열쇠로(학년-반-번호#몇 번째), 글꼴 이름 · 크기는 버리고 굵기 · 글자색만(빨강 표시 칸)', rf.rs['1-1-1#0'] != null
+    && rf.sp.filter(x => x.font).length === 1 && rf.sp.find(x => x.font).font.color?.argb === 'FFFF0000' && !rf.sp.find(x => x.font).font.name, Object.keys(rf.rs));
 }
 check('수학 — 학년반번호 칸은 key, b=k+n 은 빈 칸', mform.roles.join() === 'key,seq,g,c,n,nm,b,'.replace(/^/, ','), mform.roles);
 check('창체 일정 — 칸마다 v{j}', P.sgbFormOf(ewb.getWorksheet(sch.sheet), sch, 'sch').roles.slice(1, 4).join() === 'v0,v1,v2');
@@ -1158,6 +1160,9 @@ STORE = { 'students/main': { students: [...ROSTER, { grade: 1, room: 1, num: 3, 
   check('시트 탭 색은 영역 색(원본의 노랑 대신 — 영역별로 통일) · 목차는 짙은 회색', out.getWorksheet(robot.sheet).properties.tabColor?.argb === P.SGB_XL_GROUPS[P.sgbXlGroup('act', robot.tags)].c
     && out.getWorksheet('목차').properties.tabColor?.argb === 'FF374151', [robot.tags, out.getWorksheet(robot.sheet).properties.tabColor]);
   check('원본 줄 높이 그대로(120)', out.getWorksheet(robot.sheet).getRow(6).height === 120);
+  check('활동 시트 — 표시해 둔 칸은 받아도 빨강 · 굵게(글꼴은 돋움 10), 다른 칸은 검정', out.getWorksheet(robot.sheet).getCell('H7').font?.color?.argb === 'FFFF0000'
+    && out.getWorksheet(robot.sheet).getCell('H7').font?.bold === true && out.getWorksheet(robot.sheet).getCell('H7').font?.name === '돋움'
+    && !out.getWorksheet(robot.sheet).getCell('H6').font?.color, out.getWorksheet(robot.sheet).getCell('H7').font);
   {
     const sw = out.getWorksheet(sch.sheet);
     check('창체 일정 — 받아도 원본처럼 소계 줄만 노랑 · 굵게 · 아래 굵은 선, 빈 줄 병합(A5:D5), 다른 줄은 가는 테두리',

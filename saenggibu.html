@@ -1953,14 +1953,14 @@ function sgbFormOf(ws, a, kind){
   // 본문 줄마다 서식(선생님 2026-12-02 「원자료처럼」) — 창체 일정의 굵은 바깥 테두리 · 주마다 긋는 선 · 색칠한 줄 · 굵은 글씨,
   // 봉사 시트의 색 줄처럼 줄마다 다른 서식을 그대로. 같은 서식은 한 번만 적는다(문서 크기):
   // sp = 칸 서식 목록, rp = 줄 모양 목록(칸마다 sp 번호를 '1,2,3' 글자로 — Firestore 는 배열 안 배열을 못 담는다), rs = 줄 열쇠(hts 와 같은 열쇠) → rp 번호.
-  // 글꼴은 창체 일정만 굵기·색을 남기고(이름·크기는 본문 글꼴로), 활동 시트는 전처럼 버린다
+  // 글꼴은 굵기 · 기울임 · 밑줄 · 글자색만 남긴다(봉사 시트의 노란 글씨 같은 표시 — 선생님 2026-12-02). 이름 · 크기는 본문 글꼴 하나로
   const sp = [], spAt = new Map(), rp = [], rpAt = new Map(), rs = {};
   const cellSt = C => {
     const st = sgbClone(C.style) || {};
     delete st.protection;
     const fo = st.font || {};
     delete st.font;
-    if (kind === 'sch' && (fo.bold || fo.italic || fo.color)){ st.font = {}; for (const k of ['bold', 'italic', 'color']) if (fo[k]) st.font[k] = fo[k]; }
+    if (fo.bold || fo.italic || fo.underline || fo.color){ st.font = {}; for (const k of ['bold', 'italic', 'underline', 'color']) if (fo[k]) st.font[k] = fo[k]; }
     const k = JSON.stringify(st);
     if (!spAt.has(k)){ spAt.set(k, sp.length); sp.push(st); }
     return spAt.get(k);
