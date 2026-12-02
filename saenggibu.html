@@ -1950,12 +1950,37 @@ function sgbFormOf(ws, a, kind){
   // 원본 줄 높이 — 학생(같은 학생이 여러 줄이면 몇 번째인지)으로, 창체 일정은 자료 줄 차례로.
   // 내려받을 때 원본에 있던 줄은 원본 높이를 그대로 쓴다.
   const hts = {};
+  // 본문 줄마다 서식(선생님 2026-12-02 「원자료처럼」) — 창체 일정의 굵은 바깥 테두리 · 주마다 긋는 선 · 색칠한 줄 · 굵은 글씨,
+  // 봉사 시트의 색 줄처럼 줄마다 다른 서식을 그대로. 같은 서식은 한 번만 적는다(문서 크기):
+  // sp = 칸 서식 목록, rp = 줄 모양 목록(칸마다 sp 번호를 '1,2,3' 글자로 — Firestore 는 배열 안 배열을 못 담는다), rs = 줄 열쇠(hts 와 같은 열쇠) → rp 번호.
+  // 글꼴은 창체 일정만 굵기·색을 남기고(이름·크기는 본문 글꼴로), 활동 시트는 전처럼 버린다
+  const sp = [], spAt = new Map(), rp = [], rpAt = new Map(), rs = {};
+  const cellSt = C => {
+    const st = sgbClone(C.style) || {};
+    delete st.protection;
+    const fo = st.font || {};
+    delete st.font;
+    if (kind === 'sch' && (fo.bold || fo.italic || fo.color)){ st.font = {}; for (const k of ['bold', 'italic', 'color']) if (fo[k]) st.font[k] = fo[k]; }
+    const k = JSON.stringify(st);
+    if (!spAt.has(k)){ spAt.set(k, sp.length); sp.push(st); }
+    return spAt.get(k);
+  };
+  const rowSt = R => {
+    const k = Array.from({ length: maxCol }, (_, i) => cellSt(R.getCell(i + 1))).join(',');
+    if (!rpAt.has(k)){ rpAt.set(k, rp.length); rp.push(k); }
+    return rpAt.get(k);
+  };
   const gi = roles.indexOf('g'), ci = roles.indexOf('c'), ni = roles.indexOf('n');
   const content = roles.map((r, k) => /^(b|s|x\d+|v\d+)$/.test(r) ? k : -1).filter(k => k > 0);
   const seen = {};
+  // 창체 일정은 빈 줄(월 사이 띄운 줄)도 줄 자리 그대로라 서식을 뜬다 — 마지막 글자 줄까지
+  let schLast = 0;
+  if (kind === 'sch') for (let r = h + 1; r <= Math.min(ws.rowCount || 0, h + 600); r++)
+    if (Array.from({ length: maxCol }, (_, i) => sgbCellText(ws.getRow(r).getCell(i + 1).value).trim()).some(Boolean)) schLast = r;
   for (let r = h + 1; r <= (ws.rowCount || 0); r++){
     const R = ws.getRow(r);
     const t = k => sgbCellText(R.getCell(k).value).trim();
+    if (kind === 'sch' && r <= schLast){ const key = String(r - h - 1); rs[key] = rowSt(R); if (R.height) hts[key] = R.height; continue; }
     if (!content.some(k => t(k))) continue;
     let key;
     if (kind === 'sch') key = String(r - h - 1);       // 창체 일정은 빈 줄까지 원본 줄 자리 그대로
@@ -1966,9 +1991,12 @@ function sgbFormOf(ws, a, kind){
       key = `${b}#${seen[b] = (seen[b] ?? -1) + 1}`;
     }
     if (R.height) hts[key] = R.height;
+    rs[key] = rowSt(R);
   }
+  // 창체 일정 본문의 병합(월 이름 칸 등) — 줄 자리가 원본 그대로라 그대로 쓴다
+  const dm = kind === 'sch' ? (ws.model?.merges || []).filter(m => { const r0 = +(String(m).match(/^[A-Z]+(\d+)/) || [])[1]; return r0 > h && r0 <= schLast; }) : [];
   const tab = sgbClone(ws.properties?.tabColor);
-  return { v: 1, h, rows, merges, cols, roles, data, types, page, views: sgbClone(ws.views) || [], hts,
+  return { v: 1, h, rows, merges, cols, roles, data, types, page, views: sgbClone(ws.views) || [], hts, sp, rp, rs, dm,
     tab: tab && (tab.argb || tab.theme != null) ? tab : null,
     defH: ws.properties?.defaultRowHeight || null, hf: sgbClone(ws.headerFooter) || null };
 }
@@ -2028,9 +2056,12 @@ function sgbTyped(form, col, v){
   if (t === 'z' && /^\d$/.test(String(v))) return '0' + v;
   return v;
 }
-function sgbDataStyle(form, col){
-  const base = sgbClone((form.data || [])[col]) || {};
-  const st = { ...base, font: { ...SGB_BODY_FONT } };
+// key: 그 줄의 열쇠(sgbExportPlan 의 keys) — 원본에 있던 줄이면 그 줄의 서식(rs → rp → sp), 아니면 첫 자료 줄 서식(data)
+function sgbDataStyle(form, col, key){
+  const ri = key != null && form.rs ? form.rs[key] : null;
+  const own = ri != null && form.rp?.[ri] != null ? form.sp?.[+String(form.rp[ri]).split(',')[col - 1]] : null;
+  const base = sgbClone(own || (form.data || [])[col]) || {};
+  const st = { ...base, font: { ...SGB_BODY_FONT, ...(base.font || {}) } };
   if (sgbWraps(form, col))
     st.alignment = { ...(base.alignment || {}), wrapText: true, vertical: (base.alignment || {}).vertical || 'top' };
   return st;
@@ -2092,13 +2123,11 @@ function sgbExportPlan(meta, rowsById, forms = {}){
     const list = kind === 'sch' ? (a.rows || []) : [...(rowsById[a.id] || [])].sort((x, y) =>
       (x.i != null && y.i != null) ? x.i - y.i : (x.g - y.g || x.c - y.c || x.n - y.n));
     const seen = {};
-    const heights = list.map((r, k) => {
-      if (kind === 'sch') return (form.hts || {})[String(k)] || null;
-      const b = `${r.g}-${r.c}-${r.n}`;
-      return (form.hts || {})[`${b}#${seen[b] = (seen[b] ?? -1) + 1}`] || null;
-    });
+    const keys = list.map(r => { if (kind === 'sch') return null; const b = `${r.g}-${r.c}-${r.n}`; return `${b}#${seen[b] = (seen[b] ?? -1) + 1}`; })
+      .map((k, i) => k ?? String(i));
+    const heights = keys.map(k => (form.hts || {})[k] || null);
     const cnt = kind === 'sch' ? list.filter(r => (r.v || []).some(Boolean)).length : list.length;
-    ents.push({ grp, idx, sheet: { name, grp, tab: { argb: SGB_XL_GROUPS[grp].c }, form, rows: list.map((r, k) => sgbRowValues(form.roles, r, k)), heights, styled: !!forms[a.id] },
+    ents.push({ grp, idx, sheet: { name, grp, tab: { argb: SGB_XL_GROUPS[grp].c }, form, rows: list.map((r, k) => sgbRowValues(form.roles, r, k)), heights, keys, styled: !!forms[a.id] },
       toc: [SGB_XL_GROUPS[grp].t, a.title, a.dept, a.area, cnt, name, a.file || ''] });
   });
   ents.sort((x, y) => x.grp - y.grp || x.idx - y.idx);
@@ -4959,9 +4988,10 @@ async function buildWorkbook(EJ, plan){
         if (!(f.roles || [])[col] && !(f.data || [])[col]) continue;
         const C = R.getCell(col);
         if (vals[col] !== '' && vals[col] != null) C.value = sgbTyped(f, col, vals[col]);
-        C.style = sgbDataStyle(f, col);
+        C.style = sgbDataStyle(f, col, (sh.keys || [])[i]);
       }
     });
+    for (const m of f.dm || []) { try { ws.mergeCells(m); } catch (e) {} }   // 창체 일정 본문의 병합 — 값을 채운 뒤에
   }
   return wb.xlsx.writeBuffer();
 }
