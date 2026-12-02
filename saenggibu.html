@@ -3385,8 +3385,9 @@ async function renderStuOut(){
     const a = actById(it.a), got = acts.find(x => x.a === a);
     if (got) got.n++; else acts.push({ a, n: 1 });
   }
-  const shownGroups = ordered.map(gr => ({ ...gr, cards: gr.list.filter(it => !sgbIsVolunteer(actById(it.a))) }));
-  let volPlaced = false;
+  // 봉사 활동은 묶음에서 빼서 맨 아래(행특 아래) 봉사활동 누가기록 표 하나로(선생님 2026-12-02 「봉사활동 누가기록이 가장 아래」)
+  const shownGroups = ordered.map(gr => ({ ...gr, cards: gr.list.filter(it => !sgbIsVolunteer(actById(it.a))) })).filter(gr => gr.cards.length);
+  const volN = items.filter(it => sgbIsVolunteer(actById(it.a))).length;
   const at = _curList.findIndex(r => r.k === `${st.g}-${st.c}` && String(r.n) === String(st.n));
   const prev = at > 0 ? _curList[at - 1] : null, next = at >= 0 && at < _curList.length - 1 ? _curList[at + 1] : null;
   const navBtn = (r, dir) => r ? `<button type="button" class="btn m-step" data-k="${r.k}" data-n="${r.n}" aria-label="${dir === -1 ? '이전' : '다음'} 학생">
@@ -3431,11 +3432,10 @@ async function renderStuOut(){
     ${items.length ? '' : '<div class="empty" style="padding:30px 10px 10px;">이 학생의 보조자료가 없습니다 — 「✏️ 작성」 에서 바로 쓸 수 있습니다.</div>'}
     ${shownGroups.map(gr => {
       // 묶음 머리 — 영역과 건수만(「문안 합계 ○바이트」 는 뺐다 — 선생님 2026-12-02 「굳이 없어도 될 듯」. 카드마다 바이트는 그대로)
-      const head = `<div class="grp">${tagHtml(gr.a.tags)}<span>${gr.list.length}건</span></div>`;
-      // 봉사 표는 누가기록 묶음 맨 앞에 한 번
-      const volPart = (gr.a.tags || []).includes('누') && !volPlaced ? (volPlaced = true, volHtml) : '';
-      return head + volPart + gr.cards.map(it => itemCard(actById(it.a), it, { to: can, key })).join('');
+      const head = `<div class="grp">${tagHtml(gr.a.tags)}<span>${gr.cards.length}건</span></div>`;
+      return head + gr.cards.map(it => itemCard(actById(it.a), it, { to: can, key })).join('');
     }).join('')}
+    ${volHtml ? `<div class="grp grp-vol">${tagHtml(['누'])}<span>봉사 ${volN}건</span></div>${volHtml}` : ''}
   </div>`;
   if ($('drOpenBtn')) $('drOpenBtn').onclick = () => drToggle();
   out.querySelector('.sheet').onclick = e => { const b = e.target.closest('[data-to]'); if (b) drAppend(b.dataset.to, b.closest('.card').dataset.b); };

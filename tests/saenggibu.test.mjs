@@ -1312,6 +1312,10 @@ STORE = { 'students/main': { students: [...ROSTER, { grade: 1, room: 1, num: 3, 
   const grps = await p.$$eval('#stuOut .grp', gs => gs.map(g => g.textContent.replace(/\s+/g, ' ').trim()));
   check('입력 영역별 묶음 — 자율·진로가 앞, 누가기록이 뒤', grps.length === 2 && grps[0].includes('자율') && grps[0].includes('진로')
     && grps[1].includes('누가기록'), grps);
+  check('봉사활동 누가기록은 맨 아래(행특 · 다른 카드보다 뒤) — 선생님 2026-12-02', await p.evaluate(() => {
+    const v = document.querySelector('#stuOut .card.vol'), gs = [...document.querySelectorAll('#stuOut .grp')];
+    const cards = [...document.querySelectorAll('#stuOut .card[data-a]')].filter(c => !c.closest('.vol-split'));
+    return !!v && gs.at(-1).classList.contains('grp-vol') && cards.every(c => c.compareDocumentPosition(v) & Node.DOCUMENT_POSITION_FOLLOWING); }));
   await p.click('#stuOut .card [data-copy]');
   check('복사 — 기재 문안이 그대로', await p.evaluate(() => window.__copied) === '로봇 코딩 캠프에 참여하여 센서 제어를 익힘.');
   // 나이스 바이트 — 카드에 글자 수와 같이, 묶음 머리에 문안 합계(한도는 영역 하나일 때만)
