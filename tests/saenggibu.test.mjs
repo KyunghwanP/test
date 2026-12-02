@@ -164,7 +164,7 @@ const FILE2 = await xlsxFile('sgb-5.xlsx', { dropOfficers: true, robotText: '로
 // ── 1. 해석 (페이지의 순수 함수 블록을 그대로) ──
 console.log('\n[해석]');
 const code = HTML.match(/<script id="sgbParser">([\s\S]*?)<\/script>/)[1];
-const P = new Function(code + ';return { sgbParseBook, sgbBuildDocs, sgbBookToSheets, sgbSheetInfo, sgbCompare, sgbMerge, sgbFormOf, sgbExportPlan, sgbRowHeight, sgbVolunteerRows, sgbMismatches, sgbOddSheets, sgbActKey, sgbStamp, sgbLookalikes, sgbApplyFix, sgbFresh, sgbRosterView, sgbMisFor, sgbAreaTags, sgbNeisBytes, sgbNeisLimit, sgbDiff, sgbUsed, sgbRowEdit, sgbApplyRowFix, sgbRowFixUpload, sgbRowSig, sgbActRecount, sgbRowUpd, sgbRowUpdUpload, sgbFreshRow, sgbHomeAt, sgbHomeActs, sgbHomeStus, sgbXlGroup, SGB_XL_GROUPS, sgbEff, sgbRelKind, sgbStuChip, sgbClassChip, sgbFreshRow };')();
+const P = new Function(code + ';return { sgbParseBook, sgbBuildDocs, sgbBookToSheets, sgbSheetInfo, sgbCompare, sgbMerge, sgbFormOf, sgbExportPlan, sgbRowHeight, sgbVolunteerRows, sgbMismatches, sgbOddSheets, sgbActKey, sgbStamp, sgbLookalikes, sgbApplyFix, sgbFresh, sgbRosterView, sgbMisFor, sgbAreaTags, sgbNeisBytes, sgbNeisLimit, sgbDiff, sgbUsed, sgbRowEdit, sgbApplyRowFix, sgbRowFixUpload, sgbRowSig, sgbActRecount, sgbRowUpd, sgbRowUpdUpload, sgbFreshRow, sgbHomeAt, sgbHomeActs, sgbHomeStus, sgbXlGroup, SGB_XL_GROUPS, sgbEff, sgbRelKind, sgbStuChip, sgbClassChip, sgbFreshRow, sgbRosterChip };')();
 const wb1 = XLSX.read(fs.readFileSync(FILE1), { type: 'buffer' });
 const parsed = P.sgbParseBook(P.sgbBookToSheets(XLSX, wb1));
 const act = t => parsed.activities.find(a => a.sheet.includes(t));
@@ -875,6 +875,17 @@ console.log('\n[첫 화면 새 소식]');
       && P.sgbStuChip(I(['b2', d(2)]), of, '', rel, now) === 'mod' && P.sgbStuChip(I(['n1'], ['b2', d(2)]), of, '', rel, now) === 'mod' && P.sgbStuChip(I(['o1']), of, '', rel, now) === '');
     check('— 1주일이 지난 칩은 그 학생 화면을 열어 보면 빠진다, 기준이 없으면 7일만(옛 자료에 칩이 몰리지 않게)',
       P.sgbStuChip(I(['n1']), of, d(5), rel, now) === '' && P.sgbStuChip(I(['n1']), of, d(12), rel, now) === 'new' && P.sgbStuChip(I(['l1', d(20)]), of, '', null, now) === '');
+    check('명단 칩(읽기 없이) — 이번 배포 학생 표 · 명단의 nw(새 활동) · md(자기 줄 바뀜)로, 1주일 지나면 연 뒤에는 없음, 배포 앞의 옛 것은 없음',
+      P.sgbRosterChip({}, '1-1-1', '', { ...rel, stu: { '1-1-1': 'new' } }, now) === 'new' && P.sgbRosterChip({ md: d(2) }, '1-1-2', '', rel, now) === 'mod'
+      && P.sgbRosterChip({ nw: d(3) }, '1-1-3', '', rel, now) === 'new' && P.sgbRosterChip({ nw: d(30) }, '1-1-4', '', rel, now) === ''
+      && P.sgbRosterChip({}, '1-1-1', d(5), { ...rel, stu: { '1-1-1': 'mod' } }, now) === '');
+    {
+      const bp = { activities: [{ id: 'a1', since: d(2), title: '새 활동', tags: ['자'] }, { id: 'a2', since: d(30), title: '옛 활동', tags: ['진'] }], schedules: [],
+        actRows: new Map([['a1', [{ g: 1, c: 1, n: 1, nm: '가', b: 'x' }]], ['a2', [{ g: 1, c: 1, n: 1, nm: '가', b: 'y', u: d(1) }, { g: 1, c: 1, n: 2, nm: '나', b: 'z', u: d(30) }]]]),
+        students: [{ g: 1, c: 1, n: 1, nm: '가', items: [{ a: 'a1', b: 'x' }, { a: 'a2', b: 'y', u: d(1) }] }, { g: 1, c: 1, n: 2, nm: '나', items: [{ a: 'a2', b: 'z', u: d(30) }] }] };
+      const ro = P.sgbBuildDocs(bp).meta.roster['1-1'];
+      check('— 올릴 때 명단에 학생마다 nw · md 를 남긴다(학생 문서를 안 읽고 칩)', ro[0].nw === d(2) && ro[0].md === d(1) && ro[1].nw === d(30) && !ro[1].md, ro);
+    }
     const acts = [{ ...A.n1, byClass: { '1-1': 3 } }, { ...A.m1, byClass: { '1-2': 1 } }, { ...A.o1, byClass: { '1-3': 2 } }];
     check('반 칩 — 그 반에 줄이 있는 활동으로(고른 NEW → NEW, 고른 수정 → 수정, 고르지 않은 옛 것 → 없음), 연 뒤에는 빠진다',
       P.sgbClassChip('1-1', acts, '', rel, now) === 'new' && P.sgbClassChip('1-2', acts, '', rel, now) === 'mod' && P.sgbClassChip('1-3', acts, '', rel, now) === ''
@@ -1236,7 +1247,6 @@ STORE = { 'students/main': { students: [...ROSTER, { grade: 1, room: 1, num: 3, 
 
   // 학생별
   await p.waitForSelector('#stus .stu');
-  await p.waitForSelector('#stus .stu[data-n="1"] .fresh', { timeout: 8000 }).catch(() => {});
   check('명단 칩 — 방금 올라온 자료가 있는 반 · 학생에 「NEW」, 자료 없는 학생(3번)은 없음(선생님 2026-12-02)',
     (await txt(p, '#clsPane .cl-item[data-k="1-1"] .fresh.new')) === 'NEW' && !!(await p.$('#stus .stu[data-n="1"] .fresh.new')) && !(await p.$('#stus .stu[data-n="3"] .fresh')),
     await p.$$eval('#stus .stu', bs => bs.map(b => b.textContent.replace(/\s+/g, ' ').trim())));
@@ -2184,7 +2194,8 @@ const adminDone = (p, word) => p.waitForFunction(w => { const a = document.getEl
     await ad.click('#relGo');
     await ad.waitForSelector('#relNow', { timeout: 8000 }).catch(() => {});
     const rel = await ad.evaluate(() => window.__FS__['saenggibu/rel']);
-    check('— 「지금 배포로 알리기」 → 배포한 때와 고른 활동(NEW · 수정)을 남긴다', rel?.new?.join() === math.id && rel?.mod?.join() === off.id && !!rel?.at
+    check('— 「지금 배포로 알리기」 → 배포한 때와 고른 활동(NEW · 수정), 그 활동의 학생 표(명단 칩용)를 남긴다', rel?.new?.join() === math.id && rel?.mod?.join() === off.id && !!rel?.at
+      && rel?.stu?.['1-1-1'] === 'new' && Object.values(rel?.stu || {}).includes('mod')
       && (await txt(ad, '#relNow')).includes('NEW 1 · 수정 1'), rel);
     await ad.click('#admClose');
     await ad.click('#views [data-view="act"]');

@@ -1580,7 +1580,7 @@ function sgbRosterView(book, sheetRoster, mismatch = []){
     const cl = out[key] = out[key] || [];
     for (const r of list){
       const hit = cl.find(x => !x.extra && x.n === parseInt(r.n, 10));
-      if (hit) hit.k = r.k; else cl.push({ ...r, extra: true });
+      if (hit){ hit.k = r.k; if (r.nw) hit.nw = r.nw; if (r.md) hit.md = r.md; } else cl.push({ ...r, extra: true });
     }
   }
   // 어긋난 줄 — 적힌 번호의 학생과 이름이 같은 학생 모두 ⚠, 이름이 같은 학생은 건수에도 센다
@@ -1776,6 +1776,15 @@ function sgbChipPick(cands, seenAt, rel, now){
     if (!best || v > best[1] || (v === best[1] && k === 'new')) best = [k, v];
   }
   return best ? best[0] : '';
+}
+// 명단 한 줄(r: { nw, md })과 이번 배포의 학생 표(rel.stu: { '학년-반-번호': new|mod } — 「지금 배포로 알리기」 때 한 번 셈)로 — 읽기 없이
+function sgbRosterChip(r, key, seenAt = '', rel = null, now = Date.now()){
+  const cands = [];
+  const rk = rel?.stu?.[key];
+  if (rk) cands.push([rk, Date.parse(rel.at)]);
+  if (r?.nw) cands.push(['new', sgbEff(r.nw, rel)]);
+  if (r?.md) cands.push(['mod', sgbEff(r.md, rel)]);
+  return sgbChipPick(cands, seenAt, rel, now);
 }
 function sgbStuChip(items, actOf, seenAt = '', rel = null, now = Date.now()){
   const cands = [];
@@ -2276,8 +2285,17 @@ function sgbBuildDocs(parsed, partBytes = SGB_PART_BYTES){
     return { ...a, parts };
   });
   const roster = {};
-  // k: 그 학생의 자료 건수(명단 옆 숫자)
-  for (const st of parsed.students) (roster[st.g + '-' + st.c] = roster[st.g + '-' + st.c] || []).push({ n: st.n, nm: st.nm, k: st.items.length });
+  // k: 그 학생의 자료 건수(명단 옆 숫자). 명단 칩을 학생 문서를 읽지 않고 그리게(Firebase 읽기를 아끼려고 — 선생님 2026-12-02) —
+  // nw: 그 학생이 든 활동이 처음 올라온 가장 늦은 때(since), md: 그 학생 줄이 처음 올린 뒤에 바뀐 가장 늦은 때(u). 없으면 안 적는다
+  const sinceOf = new Map(parsed.activities.map(a => [a.id, a.since || '']));
+  for (const st of parsed.students){
+    const e = { n: st.n, nm: st.nm, k: st.items.length };
+    let nw = '', md = '';
+    for (const it of st.items){ const s = sinceOf.get(it.a) || ''; if (s > nw) nw = s; if (it.u && it.u > s && it.u > md) md = it.u; }
+    if (nw) e.nw = nw;
+    if (md) e.md = md;
+    (roster[st.g + '-' + st.c] = roster[st.g + '-' + st.c] || []).push(e);
+  }
   // 시트 차례(활동·창체 일정 섞어서) — 합친 것이면 sgbMerge 가 정한 것, 아니면 파일 안 차례
   const order = parsed.order || [...parsed.activities, ...parsed.schedules]
     .map((x, i) => [x.id, (x.pos ?? 999) + i / 1e4]).sort((p, q) => p[1] - q[1]).map(p => p[0]);
@@ -3182,26 +3200,19 @@ const freshChip = f => f ? `<span class="fresh ${f}" title="최근 7일 안에 $
 // 반 칩 — 그 반 학생 가운데 NEW 가 하나라도 있으면 NEW, 아니면 수정
 const classFresh = ck => sgbClassChip(ck, META?.activities, SEEN[`@c:${ck}`], REL);
 const stuChipOf = (items, key) => sgbStuChip(items, actById, SEEN['@' + key], REL);
-// 명단 칩 — 학생 문서를 읽어(읽은 것은 다시 안 읽는다) 학생마다 NEW · 수정을 붙인다. 반을 바꾸면 늦게 온 답은 버린다
+const rosterChip = (r, k) => sgbRosterChip(r, `${k}-${r.n}`, SEEN[`@${k}-${r.n}`], REL);
+// 명단 칩 하나를 다시 그린다(학생을 열어 본 뒤)
 function stuChipSet(k, n, f){
   const b = document.querySelector(`#stus .stu[data-k="${k}"][data-n="${n}"]`);
   if (!b) return;
   b.querySelector('.fresh')?.remove();
   if (f) b.querySelector('.nm').insertAdjacentHTML('afterend', freshChip(f));
 }
-async function stuChipsLoad(list){
-  const seq = stuChipsLoad.seq = (stuChipsLoad.seq || 0) + 1;
-  await Promise.all(list.filter(r => r.cnt || r.warn).map(async r => {
-    let d = null;
-    try { d = await loadStudent(`${r.k}-${r.n}`); } catch (e) { return; }
-    if (seq === stuChipsLoad.seq) stuChipSet(r.k, r.n, stuChipOf(d?.items, `${r.k}-${r.n}`));
-  }));
-}
 function rosterRows(list, withClass){
   const mv = movedSet();
   return list.map(r => { const m = mv.get(`${r.k}-${r.n}|${String(r.nm || '').replace(/\s+/g, '')}`);
     return `<button type="button" class="stu${m ? ' gone' : ''}${r.k === st.g + '-' + st.c && String(r.n) === String(st.n) ? ' on' : ''}" data-k="${r.k}" data-n="${r.n}">
-    <span class="num">${withClass ? esc(r.k) + '-' : ''}${r.n}</span><span class="nm">${esc(r.nm)}${m ? `<span class="moved-tag">${esc(m.kind || '학적 변동')}</span>` : ''}</span>${r.warn ? '<span class="w" title="학번·이름이 편성표와 다른 자료가 있습니다">⚠</span>' : ''}${r.cnt ? `<span class="k">${r.cnt}</span>` : ''}</button>`; }).join('');
+    <span class="num">${withClass ? esc(r.k) + '-' : ''}${r.n}</span><span class="nm">${esc(r.nm)}${m ? `<span class="moved-tag">${esc(m.kind || '학적 변동')}</span>` : ''}</span>${freshChip(rosterChip(r, r.k))}${r.warn ? '<span class="w" title="학번·이름이 편성표와 다른 자료가 있습니다">⚠</span>' : ''}${r.cnt ? `<span class="k">${r.cnt}</span>` : ''}</button>`; }).join('');
 }
 async function renderStu(){
   drFlush(); drUnwatch();
@@ -3275,9 +3286,8 @@ async function renderStu(){
   };
   $('listOffBtn').onclick = () => { st.listOff = true; save(); listApply(); };
   drFracApply(); drSplitWire(); listApply();
-  // 명단 칩 — 그 반에 칩(새 소식)이 있을 때만 학생 문서를 읽는다(읽기를 아끼려고 — 한 번 읽은 학생은 다시 안 읽는다). 찾기 목록은 읽지 않는다.
   // 반을 열어 본 때를 남긴다 — 1주일이 지난 반 칩은 그 반을 열어 보면 빠진다
-  if (!q){ if (classFresh(cur)) stuChipsLoad(list); SEEN[`@c:${cur}`] = new Date().toISOString(); try { localStorage.setItem(SEEN_KEY, JSON.stringify(SEEN)); } catch (e) {} }
+  if (!q){ SEEN[`@c:${cur}`] = new Date().toISOString(); try { localStorage.setItem(SEEN_KEY, JSON.stringify(SEEN)); } catch (e) {} }
   if (st.n) await renderStuOut();
 }
 // 학생 하나 열기 — 명단 단추·이전/다음에서 같이 쓴다
@@ -3416,7 +3426,8 @@ async function renderStuOut(){
   markSeen([...new Set(items.map(it => it.a))].map(actById));   // 꼬리표는 그린 뒤에 — 이번에는 보이고 다음부터 빠진다
   markSeenRows(items, key);
   markSeenStu(key);
-  stuChipSet(`${st.g}-${st.c}`, st.n, stuChipOf(items, key));   // 열어 봤으니 명단 칩을 다시(1주일이 지났으면 빠진다)
+  { const r = (rosterView()[`${st.g}-${st.c}`] || []).find(x => String(x.n) === String(st.n));   // 열어 봤으니 명단 칩을 다시(1주일이 지났으면 빠진다)
+    if (r) stuChipSet(`${st.g}-${st.c}`, st.n, rosterChip(r, `${st.g}-${st.c}`)); }
   // 사진 — 작은 것(반 문서)을 먼저, 고화질(워커)이 오면 바꿔 끼운다. 누르면 크게
   (async () => {
     const g = parseInt(st.g, 10), c = parseInt(st.c, 10), n = parseInt(st.n, 10);
@@ -5399,7 +5410,17 @@ async function renderAdmin(){
       const pick = v => [...p.querySelectorAll('.rel-pick')].filter(x => x.value === v).map(x => x.dataset.id);
       const nw = pick('new'), md = pick('mod');
       if (!nw.length && !md.length && !confirm('「이번 배포」 에서 고른 활동이 없습니다 — 지금 앞에 바뀐 것은 모두 알리지 않게 됩니다. 계속할까요?')) return;
-      const rel = { at: new Date().toISOString(), new: nw, mod: md, by: me() };
+      // 학생 표 — 고른 활동의 학생 줄을 한 번만 읽어(활동 문서) 학생마다 NEW · 수정. 선생님들 명단은 이것만 보고 칩을 그린다(읽기 없이)
+      $('relGo').disabled = true; $('relGo').textContent = '학생 찾는 중…';
+      const stu = {};
+      try {
+        for (const [ids, kind] of [[md, 'mod'], [nw, 'new']]) for (const id of ids){
+          const a = eff.activities.find(x => x.id === id);
+          if (!a) continue;                          // 창체 일정 — 학생 줄이 없다
+          for (const r of await sgbLoadRows(sgbIo(), a)) stu[`${r.g}-${r.c}-${r.n}`] = kind;   // NEW 가 수정보다 앞선다(뒤에 써서)
+        }
+      } catch (e) { $('relGo').disabled = false; $('relGo').textContent = '지금 배포로 알리기'; toast('활동 자료를 읽지 못했습니다: ' + (e.message || e)); return; }
+      const rel = { at: new Date().toISOString(), new: nw, mod: md, stu, by: me() };
       try { await setDoc(doc(fbDb, 'saenggibu', 'rel'), rel); REL = rel; toast(`이번 배포로 알립니다 — NEW ${nw.length} · 수정 ${md.length}, 1주일 · 선생님마다 확인할 때까지`, 4000); renderAdmin(); render(); }
       catch (e) { toast('저장하지 못했습니다: ' + (e.message || e)); }
     };
