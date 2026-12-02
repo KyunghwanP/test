@@ -113,6 +113,20 @@
   .form-dl-menu button:hover{background:var(--paper-soft);}
   .form-dl-menu label{display:flex;align-items:center;gap:6px;padding:8px 10px;margin-top:2px;border-top:1px solid var(--rule);
     font-size:14px;font-weight:700;color:var(--ink);cursor:pointer;}
+  /* 인쇄 메뉴 — 누르는 것(무엇을 인쇄할까요?)과 켜고 끄는 것(설정)을 칸으로 나눈다(선생님 2026-12-02 「경계가 없어 헷갈림」).
+     누르는 것은 테두리 있는 단추, 설정은 옅은 회색 상자 안에 줄마다 */
+  .form-dl-menu.pr-menu{min-width:310px;padding:10px;gap:6px;}
+  .pr-menu .pm-h{font-size:12px;font-weight:800;color:var(--ink-soft);padding:2px 4px 0;}
+  .pr-menu .pm-h:not(:first-child){margin-top:6px;}
+  .form-dl-menu.pr-menu button.pm-go{display:flex;align-items:center;gap:11px;padding:10px 12px;border:1px solid var(--rule);border-radius:10px;background:var(--paper);}
+  .form-dl-menu.pr-menu button.pm-go:hover{border-color:var(--mon);background:var(--today-tint);}
+  .pr-menu .pm-ic{flex:0 0 auto;font-size:19px;line-height:1;}
+  .pr-menu .pm-go b{display:block;font-size:14.5px;}
+  .pr-menu .pm-opts{display:flex;flex-direction:column;background:var(--paper-soft);border-radius:10px;padding:2px 4px;}
+  .form-dl-menu.pr-menu .pm-opts label{margin:0;border-top:none;align-items:flex-start;gap:9px;padding:9px 8px;}
+  .form-dl-menu.pr-menu .pm-opts label + label{border-top:1px solid var(--rule);}
+  .pr-menu .pm-opts input{flex:0 0 auto;width:16px;height:16px;margin:2px 0 0;}
+  .pr-menu .pm-opts b{display:block;font-size:14px;}
 
   #main{flex:1;min-height:0;display:flex;flex-direction:column;}
   /* 덜 끝난 업로드 알림 — 올리는 중(파랑) · 쓰다가 멈춤(빨강). 자료가 섞여 보일 수 있을 때만 뜬다 */
@@ -289,8 +303,6 @@
   .body:hover{border-color:var(--mon);background:var(--today-tint);}
   .tools{display:flex;align-items:center;gap:10px;margin-top:9px;font-size:13.5px;color:var(--ink-soft);font-weight:600;}
   .tools .btn{padding:5px 12px;font-size:13.5px;}
-  .grp .gb{font-weight:700;}
-  .grp .gb.over{color:var(--warn);font-weight:800;}
   details{margin-top:10px;}
   details:not(.form-dl) > summary{list-style:none;font-size:14px;padding:6px 16px 6px 12px;}
   details:not(.form-dl) > summary::-webkit-details-marker{display:none;}
@@ -596,6 +608,7 @@
   .drp-memo .drp-ah b{font-size:14px;font-weight:800;}
   .drp-mt{min-height:64px;font-size:14px;}
   .drp-print .form-dl-menu{min-width:240px;}
+  .drp-print .form-dl-menu.pr-menu{min-width:310px;}
   /* 보조자료 카드의 「→ 자율」 — 작성 칸을 띄웠을 때만 */
   .to-btns{display:none;}
   .pane3.dr-open .to-btns{display:inline-flex;gap:6px;flex-wrap:wrap;}
@@ -3267,11 +3280,15 @@ async function renderStuOut(){
             <div class="s-id">${esc(st.g)}학년 ${esc(st.c)}반 ${esc(st.n)}번 · ${hakbunOf(st.g, st.c, st.n)}</div></div>
           <div class="s-btns">${fsCtl('v')}
             ${SOLO || EMBED || !can ? '' : '<button type="button" class="btn line new-win" id="soloBtn" title="이 학생만 새 창으로 — 창 두 개를 띄워 놓고 작업할 때">↗ 새 창</button>'}
-            ${EMBED ? '' : `<details class="form-dl stu-print" id="stuPrint"><summary class="btn line" title="보조자료의 기재 내용을 인쇄합니다(유의 사항은 빼고)">🖨 인쇄</summary><div class="form-dl-menu">
-              <button type="button" data-sp="one">이 학생 인쇄</button>
-              <button type="button" data-sp="all">${esc(st.g)}학년 ${esc(st.c)}반 전체 인쇄 <span class="d">— 학생마다 따로</span></button>
-              <label><input type="checkbox" id="spSelf"${st.prSelf ? ' checked' : ''}> 학생 글도 인쇄 <span class="d">— 학생보고서 · 자기 평가서 …</span></label>
-              <label title="반 전체를 양면으로 찍을 때 — 쪽 수가 홀수인 학생 뒤에 빈 쪽을 넣어, 학생마다 새 종이 앞면에서 시작합니다"><input type="checkbox" id="spDup"${prDup() ? ' checked' : ''}> 양면 인쇄용 <span class="d">— 학생마다 새 종이에서</span></label></div></details>`}
+            ${EMBED ? '' : `<details class="form-dl stu-print" id="stuPrint"><summary class="btn line" title="보조자료의 기재 내용을 인쇄합니다(유의 사항은 빼고)">🖨 인쇄</summary><div class="form-dl-menu pr-menu">
+              <div class="pm-h">무엇을 인쇄할까요?</div>
+              <button type="button" class="pm-go" data-sp="one"><span class="pm-ic" aria-hidden="true">👤</span><span><b>이 학생 인쇄</b><span class="d">${esc(nm)} · 보조자료 기재 내용</span></span></button>
+              <button type="button" class="pm-go" data-sp="all"><span class="pm-ic" aria-hidden="true">👥</span><span><b>${esc(st.g)}학년 ${esc(st.c)}반 전체 인쇄</b><span class="d">학생마다 따로 · 보조자료 없는 학생은 뺌</span></span></button>
+              <div class="pm-h">설정</div>
+              <div class="pm-opts">
+                <label><input type="checkbox" id="spSelf"${st.prSelf ? ' checked' : ''}><span><b>학생 글도 인쇄</b><span class="d">학생보고서 · 자기 평가서 …</span></span></label>
+                <label title="반 전체를 양면으로 찍을 때 — 쪽 수가 홀수인 학생 뒤에 빈 쪽을 넣어, 학생마다 새 종이 앞면에서 시작합니다"><input type="checkbox" id="spDup"${prDup() ? ' checked' : ''}><span><b>양면 인쇄용</b><span class="d">학생마다 새 종이 앞면에서</span></span></label>
+              </div></div></details>`}
             ${can ? `<button type="button" class="btn${st.drOpen ? ' pri' : ''}" id="drOpenBtn" aria-pressed="${!!st.drOpen}" title="오른쪽에 작성 칸을 띄웁니다 — 보조자료의 「→ 자율」 로 붙여 고칩니다">✏️ 작성</button>` : ''}</div>
         </div>
         <div class="s-sum">${ordered.map(gr => `<span class="tag ${SGB_TAG_CLS[(gr.a.tags || [])[0]] || ''}">${esc(tagTxt(gr.a))} ${gr.list.length}</span>`).join('')}</div>
@@ -3285,10 +3302,8 @@ async function renderStuOut(){
     </div>
     ${items.length ? '' : '<div class="empty" style="padding:30px 10px 10px;">이 학생의 보조자료가 없습니다 — 「✏️ 작성」 에서 바로 쓸 수 있습니다.</div>'}
     ${shownGroups.map(gr => {
-      // 문안 합계 바이트 — 담임이 한 칸에 몰아 넣을 때 한도를 넘는지 미리(영역이 하나로 정해질 때만 한도)
-      const sum = gr.list.reduce((n, it) => n + (it.b ? sgbNeisBytes(it.b) : 0), 0), lim = sgbNeisLimit(gr.a.tags);
-      const gb = sum ? `<span class="gb${lim && sum > lim ? ' over' : ''}" title="이 묶음의 기재 문안을 모두 합친 나이스 바이트">문안 합계 ${sum.toLocaleString()}바이트${lim ? ` / ${lim.toLocaleString()}` : ''}${lim && sum > lim ? ' 넘음' : ''}</span>` : '';
-      const head = `<div class="grp">${tagHtml(gr.a.tags)}<span>${gr.list.length}건</span>${gb}</div>`;
+      // 묶음 머리 — 영역과 건수만(「문안 합계 ○바이트」 는 뺐다 — 선생님 2026-12-02 「굳이 없어도 될 듯」. 카드마다 바이트는 그대로)
+      const head = `<div class="grp">${tagHtml(gr.a.tags)}<span>${gr.list.length}건</span></div>`;
       // 봉사 표는 누가기록 묶음 맨 앞에 한 번
       const volPart = (gr.a.tags || []).includes('누') && !volPlaced ? (volPlaced = true, volHtml) : '';
       return head + volPart + gr.cards.map(it => itemCard(actById(it.a), it, { to: can, key })).join('');
@@ -3761,11 +3776,15 @@ function drPanelHtml(ck, list, at, d){
       <div class="drp-nav">${step(prev, 'drPrev', '이전 학생', '◀')}<span class="drp-pos">${at + 1} / ${list.length}</span>${step(next, 'drNext', '다음 학생', '▶')}</div>
       <label class="drp-sw"><input type="checkbox" id="drHide"${st.hideHaeng ? ' checked' : ''}> 행특 가리기</label>${fsCtl('d')}
       <button type="button" class="btn sm" id="drClassBtn" title="우리 반 생기부 — 반 전체를 한 페이지에(자율 전체, 진로 전체 …)">📘 반 전체</button>
-      <details class="form-dl drp-print" id="drPrint"><summary class="btn sm">🖨 인쇄</summary><div class="form-dl-menu">
-        <button type="button" data-pr="one">이 학생 인쇄</button>
-        <button type="button" data-pr="all">우리 반 전체 인쇄 <span class="d">— 학생마다 따로(${list.length}명)</span></button>
-        <label><input type="checkbox" id="drPrNoH"${st.hideHaeng ? ' checked' : ''}> 행특 빼고 인쇄</label>
-        <label title="반 전체를 양면으로 찍을 때 — 쪽 수가 홀수인 학생 뒤에 빈 쪽을 넣어, 학생마다 새 종이 앞면에서 시작합니다"><input type="checkbox" id="drPrDup"${prDup() ? ' checked' : ''}> 양면 인쇄용 <span class="d">— 학생마다 새 종이에서</span></label></div></details>
+      <details class="form-dl drp-print" id="drPrint"><summary class="btn sm">🖨 인쇄</summary><div class="form-dl-menu pr-menu">
+        <div class="pm-h">무엇을 인쇄할까요?</div>
+        <button type="button" class="pm-go" data-pr="one"><span class="pm-ic" aria-hidden="true">👤</span><span><b>이 학생 인쇄</b><span class="d">${esc(r.nm)} · 작성한 기재안</span></span></button>
+        <button type="button" class="pm-go" data-pr="all"><span class="pm-ic" aria-hidden="true">👥</span><span><b>우리 반 전체 인쇄</b><span class="d">학생마다 따로(${list.length}명)</span></span></button>
+        <div class="pm-h">설정</div>
+        <div class="pm-opts">
+          <label><input type="checkbox" id="drPrNoH"${st.hideHaeng ? ' checked' : ''}><span><b>행특 빼고 인쇄</b></span></label>
+          <label title="반 전체를 양면으로 찍을 때 — 쪽 수가 홀수인 학생 뒤에 빈 쪽을 넣어, 학생마다 새 종이 앞면에서 시작합니다"><input type="checkbox" id="drPrDup"${prDup() ? ' checked' : ''}><span><b>양면 인쇄용</b><span class="d">학생마다 새 종이 앞면에서</span></span></label>
+        </div></div></details>
     </div>
     <div class="drp-saved" id="drSaved">${d.upd ? `저장됨 ${fmtAt(d.upd)}${d.by && d.by !== me ? ' · ' + esc(whoTxt(d.by)) : ''}` : '쓰는 대로 저장됩니다'}</div>
     ${DR_AREAS.map(([k, nm, t]) => k === 'haeng' && st.hideHaeng ? '<div class="drp-off" id="drOffH">행특은 가려 두었습니다</div>' : drAreaHtml(k, nm, t, d)).join('')}

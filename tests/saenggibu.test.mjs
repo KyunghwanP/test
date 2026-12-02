@@ -1246,7 +1246,7 @@ STORE = { 'students/main': { students: [...ROSTER, { grade: 1, room: 1, num: 3, 
   const tools1 = await p.$$eval('#stuOut .card .tools', ts => ts.map(t => t.textContent.replace(/\s+/g, ' ')));
   check(`카드 — 「25자 · ${robotB}바이트」`, tools1.some(t => t.includes('25자') && t.includes(`${robotB}바이트`)), tools1);
   const g1 = await p.$$eval('#stuOut .grp', gs => gs.map(g => g.textContent.replace(/\s+/g, ' ').trim()));
-  check('묶음 머리 — 문안 합계 바이트(자율·진로 묶음, 둘 중 고름이라 한도는 안 붙임)', g1[0].includes('합계') && g1[0].includes('바이트') && !g1[0].includes('/'), g1);
+  check('묶음 머리 — 영역 · 건수만(「문안 합계」 는 뺐다 — 선생님 2026-12-02)', g1[0].includes('건') && !g1[0].includes('합계') && !g1[0].includes('바이트'), g1);
   await p.evaluate(() => { window.__copied = ''; });
   await p.click('#stuOut .card .body');
   check('문안 상자를 눌러도 복사된다', await p.evaluate(() => window.__copied) === '로봇 코딩 캠프에 참여하여 센서 제어를 익힘.');
@@ -1273,6 +1273,10 @@ STORE = { 'students/main': { students: [...ROSTER, { grade: 1, room: 1, num: 3, 
         doc: box.querySelector('.pr-doc b')?.textContent, grps: [...box.querySelectorAll('tr.sp-grp b')].map(x => x.textContent),
         acts: [...box.querySelectorAll('tr.sp-act .pr-sh b')].map(x => x.textContent), text: box.textContent }; });
     await p.click('#stuPrint > summary');
+    check('인쇄 메뉴 — 「무엇을 인쇄할까요?」(테두리 단추 둘) · 「설정」(회색 상자 안 고르기 둘)로 나눈다(선생님 2026-12-02 「경계가 없어 헷갈림」)',
+      (await p.$$eval('#stuPrint .pm-h', hs => hs.map(h => h.textContent))).join() === '무엇을 인쇄할까요?,설정'
+      && (await p.$$('#stuPrint button.pm-go')).length === 2 && (await p.$$('#stuPrint .pm-opts input[type="checkbox"]')).length === 2);
+    await shot(p, '#stuPrint .form-dl-menu', '19-stu-print-menu');
     await p.click('#stuPrint [data-sp="one"]');
     await p.waitForFunction(() => (window.__printed || []).length === 1);
     const one = await got();
@@ -1383,15 +1387,7 @@ STORE = { 'students/main': { students: [...ROSTER, { grade: 1, room: 1, num: 3, 
   check('어긋남 — 원 자료의 이름은 글자로만', await p.evaluate(() => window.__xss === undefined) && (await p.textContent('#stuOut .s-warn')).includes('onerror'));
   await byHak('30205');   // 아래 검사들은 이 학생
   const g3 = await p.$$eval('#stuOut .grp', gs => gs.map(g => g.textContent.replace(/\s+/g, ' ').trim()));
-  check('묶음 머리 — 영역이 하나면 한도까지(「/ 1,500」), 넘지 않으면 빨간 표시 없음', g3.some(t => /합계 [\d,]+바이트 \/ 1,500/.test(t)) && !(await p.$('#stuOut .grp .gb.over')), g3);
-  // 넘으면 빨갛게 — 한도를 잠깐 낮춰 다시 그려 본다
-  await p.evaluate(() => { for (const k of Object.keys(SGB_NEIS_LIMIT)) SGB_NEIS_LIMIT[k] = 10; });
-  await p.click('#stus .stu.on');
-  await p.waitForSelector('#stuOut .grp .gb.over');
-  check('묶음 머리 — 한도를 넘으면 빨갛게 「넘음」', (await p.textContent('#stuOut .grp .gb.over')).includes('넘음'));
-  await p.evaluate(() => { Object.assign(SGB_NEIS_LIMIT, { '자': 1500, '동': 1500, '진': 1500, '개': 1500, '행': 1500 }); });
-  await p.click('#stus .stu.on');
-  await p.waitForFunction(() => document.querySelector('#stuOut .grp') && !document.querySelector('#stuOut .grp .gb.over'));
+  check('묶음 머리 — 영역 · 건수만, 「문안 합계」 · 한도 표시는 없다(선생님 2026-12-02 「굳이 없어도 될 듯」)', g3.length > 0 && g3.every(t => !t.includes('합계') && !t.includes('바이트')) && !(await p.$('#stuOut .grp .gb')), g3);
   check('직책 같은 덧붙은 정보', t3.includes('직책') && t3.includes('반장'));
   const sessHead = await p.$$eval('#stuOut .sess th', ts => ts.map(t => t.textContent));
   check('회차 표 — 한 칸에 줄바꿈으로 든 회차를 풀어 보인다(회차·시작일자·요일·시간)', sessHead.join() === '회차,시작일자,요일,시간'
