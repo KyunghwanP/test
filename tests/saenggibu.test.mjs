@@ -1129,6 +1129,24 @@ const txt = async (p, sel) => (await p.$(sel)) ? p.textContent(sel) : '';
 // 눈 확인용 캡처 — SGB_SHOTS=<폴더> 를 주면 그때만 찍는다(검사 결과에는 영향 없음)
 const shot = async (p, sel, name) => { if (!process.env.SGB_SHOTS) return;
   const el = await p.$(sel); if (el) await el.screenshot({ path: path.join(process.env.SGB_SHOTS, name + '.png') }); };
+// 설명서용 — 찍을 곳에 주황 테두리와 번호(①②…)를 얹어 찍고 걷어 낸다. clip 을 주면 그 사각형만(화면 좌표)
+const markShot = async (p, sel, name, marks, clip = null) => { if (!process.env.SGB_SHOTS) return;
+  await p.evaluate(ms => ms.forEach(([s, n]) => {
+    const el = document.querySelector(s); if (!el || !el.getClientRects().length) return;
+    const r = el.getBoundingClientRect(), b = document.createElement('div'), c = document.createElement('div');
+    b.className = '__mk';
+    Object.assign(b.style, { position: 'fixed', left: r.left - 4 + 'px', top: r.top - 4 + 'px', width: r.width + 8 + 'px', height: r.height + 8 + 'px',
+      border: '3px solid #F97316', borderRadius: '9px', zIndex: 2147483647, pointerEvents: 'none' });
+    c.textContent = n;
+    Object.assign(c.style, { position: 'absolute', left: '-4px', top: '-4px', transform: 'translate(-40%,-40%)', width: '26px', height: '26px', borderRadius: '50%',
+      background: '#F97316', color: '#fff', font: '800 15px/26px sans-serif', textAlign: 'center', boxShadow: '0 1px 3px rgba(0,0,0,.3)' });
+    b.appendChild(c); document.body.appendChild(b);
+  }), marks);
+  if (clip) await p.screenshot({ path: path.join(process.env.SGB_SHOTS, name + '.png'), clip });
+  else await shot(p, sel, name);
+  await p.evaluate(() => document.querySelectorAll('.__mk').forEach(x => x.remove()));
+};
+const rectOf = (p, sel) => p.$eval(sel, el => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; });
 const ADMIN = 'pkh910518@yeungnam.hs.kr', KIM = 'kim@yeungnam.hs.kr', LEE = 'lee@yeungnam.hs.kr';
 const ADMIN_E = ADMIN;
 
@@ -2026,6 +2044,25 @@ const adminDone = (p, word) => p.waitForFunction(w => { const a = document.getEl
   check('학생 카드에도 꼬리표(1-1-1 — 「수정」 만, 「추가」 는 없음)', (await p.$$('#stuOut .card .fresh.mod')).length > 0 && !(await p.$('#stuOut .fresh.new')));
   // 학생 기준(선생님 2026-11-30) — 로봇 활동은 1-1-1 줄만 바뀌었다. 1-1-2 는 자기 줄이 그대로라 「수정」 이 없어야
   check('— 1-1-1 로봇 카드에 「수정」(그 학생 줄이 바뀜)', !!(await p.$(`#stuOut .card[data-a="${rbId}"] .fresh.mod`)));
+  if (process.env.SGB_SHOTS){
+    await p.setViewportSize({ width: 1440, height: 900 });
+    const sd = '#stuOut .card details.self';
+    if (await p.$(sd)){ await p.click(`${sd} > summary`); await p.mouse.move(0, 0); }
+    await p.setViewportSize({ width: 1440, height: 1020 });
+    await p.evaluate(() => { document.getElementById('stuOut').scrollTop = 0; });
+    await p.waitForTimeout(200);
+    await markShot(p, '#stuPanes', 'm-stu', [['#stus .stu.on .fresh', 1], [`#stuOut .card[data-a="${rbId}"] .card-h .fresh`, 2], [`${sd} > summary`, 3], [`${sd} [data-copy-self]`, 4]]);
+    if (await p.$(sd)) await p.click(`${sd} > summary`);
+    await p.evaluate(() => { document.getElementById('stuOut').scrollTop = 0; });
+    await p.click('#stuPrint > summary'); await p.mouse.move(0, 0);
+    await p.waitForSelector('#stuPrint .pr-menu', { state: 'visible' });
+    { const m = await rectOf(p, '#stuPrint .pr-menu'), b = await rectOf(p, '#stuPrint > summary');
+      const x = Math.min(m.x, b.x) - 30, y = b.y - 30;
+      await markShot(p, null, 'm-print', [['#stuPrint > summary', 1], ['#stuPrint [data-sp="one"]', 2], ['#stuPrint [data-sp="all"]', 3], ['#stuPrint .pm-opts', 4]],
+        { x, y, width: Math.max(m.x + m.width, b.x + b.width) + 30 - x, height: m.y + m.height + 30 - y }); }
+    await p.click('#stuPrint > summary');
+    await p.setViewportSize({ width: 1100, height: 900 });
+  }
   await p.click('#stus .stu[data-n="2"]');
   await p.waitForFunction(id => (document.querySelector(`#stuOut .card[data-a="${id}"]`)?.dataset.b || '').includes('태그'), rbId, { timeout: 8000 }).catch(() => {});
   check('학생 기준 — 같은 활동이 바뀌었어도 1-1-2 는 자기 줄이 그대로라 「수정」 없음(카드 · 참여한 활동 목록)',
@@ -2125,6 +2162,7 @@ const adminDone = (p, word) => p.waitForFunction(w => { const a = document.getEl
   if (process.env.SGB_SHOTS){                     // 안내판 전체가 한 장에 들게 — 찍는 동안만 화면 스크롤 칸을 푼다
     await p.setViewportSize({ width: 1440, height: 1100 });
     await shot(p, '#home', '7-home-new');
+    await markShot(p, '#home', 'm-home', [['.hm-hero', 1], ['#hmStus', 2], ['#hmActs', 3], ['.hm-go', 4], ['#hmResume', 5]]);
     await p.evaluate(() => document.documentElement.classList.add('dark'));
     await p.waitForTimeout(300);                  // 색이 바뀌는 동안(transition) 찍지 않게
     await shot(p, '#home', '7-home-dark');
@@ -2247,6 +2285,12 @@ const adminDone = (p, word) => p.waitForFunction(w => { const a = document.getEl
       check('— 봉사 누가기록 표: 머리에 NEW, NEW 로 고른 활동의 줄마다 NEW, 다른 활동 줄에는 없음, 칸 복사 값에는 안 섞임',
         (await txt(ad, '#stuOut .card.vol .card-h .fresh')) === 'NEW' && vr.length > 0 && vr.every(([mine, f]) => f === (mine ? 'NEW' : '')) && vr.some(([mine]) => mine)
         && !(await ad.$$eval('#stuOut .card.vol td[data-cp]', ts => ts.some(t => t.dataset.cp.includes('NEW')))), { vk, vr });
+      if (process.env.SGB_SHOTS){
+        await ad.setViewportSize({ width: 1440, height: 1000 });
+        await ad.evaluate(() => { const o = document.getElementById('stuOut'), c = document.querySelector('#stuOut .card.vol'); o.scrollTop += c.getBoundingClientRect().top - o.getBoundingClientRect().top - 10; });
+        await ad.waitForTimeout(200);
+        await markShot(ad, '#stuOut .card.vol', 'm-vol', [['#stuOut .card.vol .card-h .fresh', 1], ['#stuOut .card.vol tbody .c-content .fresh', 2]]);
+      }
     } else check('(봉사 누가기록 칩 검사 자료 — 봉사 활동이 있어야)', false);
     check('오류 없음(이번 배포 · 학생 화면)', ad.errors.length === 0, ad.errors);
   }
