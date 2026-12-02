@@ -172,9 +172,8 @@
   .cl-item:hover{background:var(--paper);}
   .cl-item.on{background:var(--mon);color:#fff;}
   .cl-cnt{font-size:13px;font-weight:700;color:var(--ink-soft);}
-  .cl-item .fresh{margin-left:5px;vertical-align:1px;}
   .stu .fresh{margin-left:0;flex-shrink:0;}
-  .cl-item.on .fresh{box-shadow:0 0 0 1.5px #fff;}
+
   .cl-item.on .cl-cnt{color:#fff;opacity:.85;}
   .roster-head{position:sticky;top:0;z-index:1;display:flex;align-items:baseline;gap:8px;padding:12px 14px;
     background:var(--paper);border-bottom:1px solid var(--rule);font-size:15px;font-weight:900;}
@@ -3198,7 +3197,6 @@ function movedSet(){
 }
 const freshChip = f => f ? `<span class="fresh ${f}" title="최근 7일 안에 ${f === 'new' ? '새로 올라온 활동이 있습니다' : '내용이 바뀐 자료가 있습니다'}">${f === 'new' ? 'NEW' : '수정'}</span>` : '';
 // 반 칩 — 그 반 학생 가운데 NEW 가 하나라도 있으면 NEW, 아니면 수정
-const classFresh = ck => sgbClassChip(ck, META?.activities, SEEN[`@c:${ck}`], REL);
 const stuChipOf = (items, key) => sgbStuChip(items, actById, SEEN['@' + key], REL);
 const rosterChip = (r, k) => sgbRosterChip(r, `${k}-${r.n}`, SEEN[`@${k}-${r.n}`], REL);
 // 명단 칩 하나를 다시 그린다(학생을 열어 본 뒤)
@@ -3247,10 +3245,10 @@ async function renderStu(){
       <div class="cls-pc">${grades.map(g => { const open = !fold.includes(g); return `<button type="button" class="cl-grade" data-g="${g}" aria-expanded="${open}">
           ${g}학년<span class="cl-caret">${open ? '▾' : '▸'}</span></button>
         <div class="cl-list" data-g="${g}"${open ? '' : ' hidden'}>${cls.filter(k => k.split('-')[0] === g).map(k => `<button type="button" class="cl-item${k === cur && !q ? ' on' : ''}" data-k="${k}"${k === ROLE.home ? ' title="담임 반"' : ''}>
-          <span>${k.split('-')[1]}반${k === ROLE.home ? '<span class="cl-me" aria-label="담임 반">✏️</span>' : ''}${freshChip(classFresh(k))}</span><span class="cl-cnt">${roster[k].length}</span></button>`).join('')}</div>`; }).join('')}</div>
+          <span>${k.split('-')[1]}반${k === ROLE.home ? '<span class="cl-me" aria-label="담임 반">✏️</span>' : ''}</span><span class="cl-cnt">${roster[k].length}</span></button>`).join('')}</div>`; }).join('')}</div>
       <div class="cls-m">
         <div class="seg">${grades.map(g => `<button type="button" class="g-tab${g === st.g ? ' on' : ''}" data-g="${g}">${g}학년</button>`).join('')}</div>
-        <div class="cls-grid">${inG.map(k => `<button type="button" class="cl-item${k === cur && !q ? ' on' : ''}" data-k="${k}">${k.split('-')[1]}반${k === ROLE.home ? '<span class="cl-me" aria-label="담임 반">✏️</span>' : ''}${freshChip(classFresh(k))}</button>`).join('')}</div>
+        <div class="cls-grid">${inG.map(k => `<button type="button" class="cl-item${k === cur && !q ? ' on' : ''}" data-k="${k}">${k.split('-')[1]}반${k === ROLE.home ? '<span class="cl-me" aria-label="담임 반">✏️</span>' : ''}</button>`).join('')}</div>
       </div>
     </nav>
     <section class="p-roster" aria-label="학생 명단"><div class="roster-head">${head}<button type="button" class="list-off-btn" id="listOffBtn" title="반·명단을 숨기고 넓게 봅니다 — 위쪽 ☰ 로 다시">« 숨기기</button></div>
@@ -3286,8 +3284,7 @@ async function renderStu(){
   };
   $('listOffBtn').onclick = () => { st.listOff = true; save(); listApply(); };
   drFracApply(); drSplitWire(); listApply();
-  // 반을 열어 본 때를 남긴다 — 1주일이 지난 반 칩은 그 반을 열어 보면 빠진다
-  if (!q){ SEEN[`@c:${cur}`] = new Date().toISOString(); try { localStorage.setItem(SEEN_KEY, JSON.stringify(SEEN)); } catch (e) {} }
+
   if (st.n) await renderStuOut();
 }
 // 학생 하나 열기 — 명단 단추·이전/다음에서 같이 쓴다
