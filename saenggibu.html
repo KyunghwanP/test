@@ -1765,7 +1765,7 @@ function sgbFreshRow(a, it, key, seen = {}, now = Date.now(), rel = null){
   const recent = now - v < SGB_FRESH_DAYS * 864e5;
   const saw = seen[`${a.id}@${key}`];
   if (!recent && saw && Date.parse(saw) >= v) return '';
-  return k;
+  return k === 'mod' && sgbIsVolunteer(a) ? '' : k;
 }
 // 명단 칩(선생님 2026-12-02 「NEW 혹은 수정」) — 그 학생에게 새로 올라온 활동이 있으면 'new', 자기 줄이 바뀌었으면 'mod'(둘 다면 더 늦은 쪽,
 // 같으면 new). 바뀐 지 7일은 모두에게, 이번 배포 기준(rel)이 있으면 7일이 지나도 그 학생 화면을 열어 보기 전까지(선생님 「확인하지 못한 사람은 계속」).
@@ -1794,10 +1794,10 @@ function sgbStuChip(items, actOf, seenAt = '', rel = null, now = Date.now()){
   for (const it of items || []){
     const a = actOf(it.a);
     if (!a) continue;
-    const lk = sgbRelKind(a, rel);
-    if (lk){ cands.push([lk, Date.parse(rel.at)]); continue; }
+    const lk = sgbRelKind(a, rel), vol = sgbIsVolunteer(a);   // 봉사는 NEW 만(선생님 2026-12-02)
+    if (lk){ if (!(vol && lk === 'mod')) cands.push([lk, Date.parse(rel.at)]); continue; }
     if (a.since && a.since === a.upd) cands.push(['new', sgbEff(a.since, rel)]);
-    if (it.u && it.u > (a.since || '')) cands.push(['mod', sgbEff(it.u, rel)]);
+    if (it.u && it.u > (a.since || '') && !vol) cands.push(['mod', sgbEff(it.u, rel)]);
   }
   return sgbChipPick(cands, seenAt, rel, now);
 }
@@ -1830,11 +1830,11 @@ function sgbRelKind(a, rel){
   return (rel.new || []).includes(a.id) ? 'new' : (rel.mod || []).includes(a.id) ? 'mod' : '';
 }
 // 활동의 새 소식 — [new|mod, 때(ms)] 또는 null
+// 봉사 활동은 NEW 만 — 「수정」 은 띄우지 않는다(선생님 2026-12-02 「봉사활동엔 NEW 만 띄우자」)
 function sgbActNews(a, rel){
   const lk = sgbRelKind(a, rel);
-  if (lk) return [lk, Date.parse(rel.at)];
-  const v = sgbEff(a?.upd, rel);
-  return v ? [a.since && a.since === a.upd ? 'new' : 'mod', v] : null;
+  const n = lk ? [lk, Date.parse(rel.at)] : (v => v ? [a.since && a.since === a.upd ? 'new' : 'mod', v] : null)(sgbEff(a?.upd, rel));
+  return n && n[0] === 'mod' && sgbIsVolunteer(a) ? null : n;
 }
 function sgbFresh(a, seen = {}, now = Date.now(), rel = null){
   const n = sgbActNews(a, rel);
@@ -1855,13 +1855,14 @@ function sgbHomeAt(at, prev, now = Date.now(), rel = null){
 function sgbHomeActs(acts, prev, now = Date.now(), rel = null){
   return (acts || []).map(a => { const lk = sgbRelKind(a, rel), h = lk ? sgbHomeAt(rel.at, prev, now) : sgbHomeAt(a.upd || a.since, prev, now, rel);
     return h && { a, ...h, kind: lk || (a.since && a.upd && a.since !== a.upd ? 'mod' : 'new') }; })
-    .filter(Boolean).sort((x, y) => y.t - x.t);
+    .filter(x => x && !(x.kind === 'mod' && sgbIsVolunteer(x.a))).sort((x, y) => y.t - x.t);
 }
 // 우리 반에서 바뀐 학생 — 학생 문서(saenggibuStu)의 줄마다 바뀐 때(u, sgbRowUpd). docs: [{ key, n, nm, items }]
 // 지난번 뒤 바뀐 학생 먼저, 그다음 번호 차례. acts: 바뀐 활동 id 들
 function sgbHomeStus(docs, prev, now = Date.now(), rel = null, actOf = () => null){
   return (docs || []).map(d => {
-    const hits = (d?.items || []).map(it => ({ it, h: sgbRelKind(actOf(it.a), rel) ? sgbHomeAt(rel.at, prev, now) : sgbHomeAt(it.u, prev, now, rel) })).filter(x => x.h);
+    const hits = (d?.items || []).filter(it => { const a = actOf(it.a); return !sgbIsVolunteer(a) || sgbRelKind(a, rel) === 'new'; })   // 봉사는 NEW 만
+      .map(it => ({ it, h: sgbRelKind(actOf(it.a), rel) ? sgbHomeAt(rel.at, prev, now) : sgbHomeAt(it.u, prev, now, rel) })).filter(x => x.h);
     if (!hits.length) return null;
     return { key: d.key, n: d.n, nm: d.nm, t: Math.max(...hits.map(x => x.h.t)), isNew: hits.some(x => x.h.isNew),
       acts: [...new Set(hits.map(x => x.it.a))] };
@@ -2291,10 +2292,11 @@ function sgbBuildDocs(parsed, partBytes = SGB_PART_BYTES){
   // k: 그 학생의 자료 건수(명단 옆 숫자). 명단 칩을 학생 문서를 읽지 않고 그리게(Firebase 읽기를 아끼려고 — 선생님 2026-12-02) —
   // nw: 그 학생이 든 활동이 처음 올라온 가장 늦은 때(since), md: 그 학생 줄이 처음 올린 뒤에 바뀐 가장 늦은 때(u). 없으면 안 적는다
   const sinceOf = new Map(parsed.activities.map(a => [a.id, a.since || '']));
+  const volIds = new Set(parsed.activities.filter(sgbIsVolunteer).map(a => a.id));   // 봉사는 NEW 만 — md(수정)에 안 넣는다
   for (const st of parsed.students){
     const e = { n: st.n, nm: st.nm, k: st.items.length };
     let nw = '', md = '';
-    for (const it of st.items){ const s = sinceOf.get(it.a) || ''; if (s > nw) nw = s; if (it.u && it.u > s && it.u > md) md = it.u; }
+    for (const it of st.items){ const s = sinceOf.get(it.a) || ''; if (s > nw) nw = s; if (it.u && it.u > s && it.u > md && !volIds.has(it.a)) md = it.u; }
     if (nw) e.nw = nw;
     if (md) e.md = md;
     (roster[st.g + '-' + st.c] = roster[st.g + '-' + st.c] || []).push(e);
@@ -5440,6 +5442,7 @@ async function renderAdmin(){
         for (const [ids, kind] of [[md, 'mod'], [nw, 'new']]) for (const id of ids){
           const a = eff.activities.find(x => x.id === id);
           if (!a) continue;                          // 창체 일정 — 학생 줄이 없다
+          if (kind === 'mod' && sgbIsVolunteer(a)) continue;   // 봉사는 NEW 만
           for (const r of await sgbLoadRows(sgbIo(), a)) stu[`${r.g}-${r.c}-${r.n}`] = kind;   // NEW 가 수정보다 앞선다(뒤에 써서)
         }
       } catch (e) { $('relGo').disabled = false; $('relGo').textContent = '지금 배포로 알리기'; toast('활동 자료를 읽지 못했습니다: ' + (e.message || e)); return; }

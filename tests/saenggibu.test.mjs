@@ -870,6 +870,16 @@ console.log('\n[첫 화면 새 소식]');
     check('— 학생 카드: 「NEW」 로 고른 활동은 NEW, 배포 뒤 처음 올라온 활동(7일 안)도 NEW, 고르지 않은 옛 것은 없음(선생님 2026-12-02 「기록에는 왜 안 뜨냐」)',
       P.sgbFreshRow(A.n1, { a: 'n1' }, '1-1-1', {}, now, rel) === 'new' && P.sgbFreshRow(A.a2, { a: 'a2' }, '1-1-1', {}, now, rel) === 'new'
       && P.sgbFreshRow(A.o1, { a: 'o1' }, '1-1-1', {}, now, rel) === '' && P.sgbFreshRow(A.n1, { a: 'n1' }, '1-1-1', { 'n1@1-1-1': d(1) }, now, rel) === '');
+    {
+      const V = { id: 'v1', tags: ['누'], title: '봉사활동 실적', since: d(60), upd: d(40) }, VN = { id: 'v2', tags: ['누'], title: '3학년 봉사활동', since: d(30), upd: d(30) };
+      const rv = { at: d(10), new: ['v2'], mod: ['v1'] }, ofv = id => ({ v1: V, v2: VN })[id];
+      check('봉사는 NEW 만(선생님 2026-12-02 「봉사활동엔 NEW 만 띄우자」) — 수정으로 골라도 · 학생 줄이 바뀌어도 수정 없음, NEW 는 그대로',
+        P.sgbFresh(V, {}, now, rv) === '' && P.sgbFresh(VN, {}, now, rv) === 'new' && P.sgbFreshRow(V, { a: 'v1', u: d(2) }, '1-1-1', {}, now, rv) === ''
+        && P.sgbFreshRow(VN, { a: 'v2' }, '1-1-1', {}, now, rv) === 'new' && P.sgbStuChip([{ a: 'v1', u: d(2) }], ofv, '', rv, now) === ''
+        && P.sgbStuChip([{ a: 'v1', u: d(2) }, { a: 'v2' }], ofv, '', rv, now) === 'new'
+        && P.sgbHomeActs([V, VN], d(12), now, rv).map(x => x.a.id).join() === 'v2'
+        && P.sgbHomeStus([{ key: '1-1-1', n: 1, nm: '가', items: [{ a: 'v1', u: d(1) }] }], '', now, rv, ofv).length === 0);
+    }
     check('— 학생 카드: 「수정」 으로 고른 활동은 그 활동의 학생 모두 「수정」(안 본 동안), 본 뒤에는 없음',
       P.sgbFreshRow(A.m1, { a: 'm1' }, '1-1-1', {}, now, rel) === 'mod' && P.sgbFreshRow(A.m1, { a: 'm1' }, '1-1-1', { 'm1@1-1-1': d(1) }, now, rel) === '');
     const I = (...xs) => xs.map(([a, u]) => ({ a, ...(u ? { u } : {}) }));
