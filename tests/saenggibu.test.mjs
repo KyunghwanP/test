@@ -1250,7 +1250,7 @@ STORE = { 'students/main': { students: [...ROSTER, { grade: 1, room: 1, num: 3, 
   await p.evaluate(() => { window.__copied = ''; });
   await p.click('#stuOut .card .body');
   check('문안 상자를 눌러도 복사된다', await p.evaluate(() => window.__copied) === '로봇 코딩 캠프에 참여하여 센서 제어를 익힘.');
-  check('학생 글(자기 평가서)은 접어 둔다', (await p.$$('#stuOut details')).length >= 1 && !(await p.isVisible('#stuOut details .txt')));
+  check('학생 글(자기 평가서)은 접어 둔다', (await p.$$('#stuOut details.self')).length >= 1 && !(await p.isVisible('#stuOut details.self .txt')));
   {
     // 학생 글도 문안처럼 눌러서 복사(선생님 2026-12-02)
     const sd = '#stuOut .card details.self';
@@ -1265,7 +1265,41 @@ STORE = { 'students/main': { students: [...ROSTER, { grade: 1, room: 1, num: 3, 
     await p.click(`${sd} > summary`);
     await p.mouse.move(0, 0);                       // 단추 위에 마우스가 남으면 아래 색 검사가 「올려 둔 색」 을 본다
   }
-  check('— 「… 보기」 는 눈에 띄는 옅은 파랑 알약 단추(선생님 2026-12-01)', await p.$eval('#stuOut details > summary', el => {
+  {
+    // 학생별 보조자료 인쇄(선생님 2026-12-02) — 이 학생만 / 반 전체, 기재 내용만(유의 사항 빼고), 학생 글은 고를 때만
+    await p.evaluate(() => { window.__printed = []; window.print = () => window.__printed.push(document.getElementById('printArea').innerHTML); });
+    const got = () => p.evaluate(() => { const box = document.createElement('div'); box.innerHTML = window.__printed.at(-1) || '';
+      return { pages: box.querySelectorAll('.pr-page:not(.pr-blank)').length, names: [...box.querySelectorAll('.pr-nm')].map(x => x.textContent),
+        doc: box.querySelector('.pr-doc b')?.textContent, grps: [...box.querySelectorAll('tr.sp-grp b')].map(x => x.textContent),
+        acts: [...box.querySelectorAll('tr.sp-act .pr-sh b')].map(x => x.textContent), text: box.textContent }; });
+    await p.click('#stuPrint > summary');
+    await p.click('#stuPrint [data-sp="one"]');
+    await p.waitForFunction(() => (window.__printed || []).length === 1);
+    const one = await got();
+    check('🖨 인쇄 → 이 학생 — 한 장, 이름 · 「생기부 보조자료 · 기재 내용」, 영역 머리 줄과 활동마다 기재 내용',
+      one.pages === 1 && one.names[0] === '김가람' && one.doc.includes('보조자료') && one.grps.length > 0 && one.acts.includes('진로탐색 로봇공학 캠프')
+      && one.text.includes('로봇 코딩 캠프에 참여하여 센서 제어를 익힘.'), one);
+    check('— 유의 사항 · 학생 글은 빼고 깔끔하게(학생 글은 고를 때만)', !one.text.includes('담임 교사가 최종 수정') && !one.text.includes('유의 사항') && !one.text.includes('로봇에 관심이 있어 참여함.'), one.text.slice(0, 300));
+    await p.click('#stuPrint > summary');
+    await p.check('#spSelf');
+    await p.click('#stuPrint [data-sp="one"]');
+    await p.waitForFunction(() => (window.__printed || []).length === 2);
+    const one2 = await got();
+    check('— 「학생 글도 인쇄」 를 켜면 학생 글(자기 평가서)도, 그 선택은 기억한다', one2.text.includes('자기 평가서') && one2.text.includes('로봇에 관심이 있어 참여함.')
+      && await p.evaluate(() => JSON.parse(localStorage.getItem('ynhs-sgb')).prSelf === true), one2.text.slice(0, 300));
+    await p.click('#stuPrint > summary');
+    await p.uncheck('#spSelf');
+    await p.click('#stuPrint [data-sp="all"]');
+    await p.waitForFunction(() => (window.__printed || []).length === 3);
+    const all = await got();
+    check('— 반 전체 인쇄: 학생마다 따로, 보조자료가 없는 학생(정하늘)은 빼고', all.pages === 2 && all.names.join() === '김가람,최다온', all.names);
+    if (process.env.SGB_SHOTS){
+      await p.evaluate(h => { document.getElementById('printArea').innerHTML = h; }, await p.evaluate(() => window.__printed[1]));
+      await p.pdf({ path: path.join(process.env.SGB_SHOTS, '19-stu-print.pdf'), format: 'A4', printBackground: true, preferCSSPageSize: true });
+    }
+    await p.evaluate(() => { document.getElementById('printArea').innerHTML = ''; });   // 인쇄를 흉내 내 afterprint 가 안 온다 — 뒤 검사의 표 세기에 섞이지 않게 비운다
+  }
+  check('— 「… 보기」 는 눈에 띄는 옅은 파랑 알약 단추(선생님 2026-12-01)', await p.$eval('#stuOut details.self > summary', el => {
     const c = getComputedStyle(el); return c.backgroundColor === 'rgb(234, 245, 255)' && c.color === 'rgb(0, 112, 204)' && parseFloat(c.borderTopLeftRadius) > 20; }));
   const vcard = await p.$$eval('#stuOut .card', cs => cs.map(c => c.textContent).find(t => t.includes('헌혈')) || '');
   check('봉사처럼 기재 칸이 없으면 칸 이름과 값으로', vcard.includes('시작일자') && vcard.includes('2026.04.10.'), vcard);

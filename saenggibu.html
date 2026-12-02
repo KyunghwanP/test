@@ -688,6 +688,15 @@
   .pr-vt td.v-content{word-break:keep-all;}
   .pr-frame .pr-vt .v-hours,.pr-frame .pr-vt .v-total{text-align:right;font-variant-numeric:tabular-nums;}
   .pr-vt td.v-total{font-weight:700;}
+  /* 학생별 보조자료 인쇄 — 영역 머리 줄, 활동마다 한 칸(활동명 · 부서 · 바이트 / 기재 내용). 학생 글은 고를 때만, 조금 작게 */
+  tr.sp-grp > td{padding:4.4mm 0 1.3mm;border-bottom:.9pt solid var(--ac);break-after:avoid;page-break-after:avoid;}
+  tr.sp-grp b{font-size:10.6pt;font-weight:700;color:var(--ac);letter-spacing:.02em;}
+  tr.sp-grp span{margin-left:2.4mm;font-size:7.8pt;color:var(--mute);}
+  tr.sp-act > td{padding:3mm 0 3.4mm;}
+  .sp-act .pr-sh b{color:#111;font-size:9.8pt;}
+  .sp-self{margin-top:2mm;padding:1.6mm 0 0 3mm;border-left:1.2pt solid var(--hair);}
+  .sp-self > b{display:block;font-size:7.8pt;font-weight:700;color:var(--mute);margin-bottom:.6mm;}
+  .sp-self .pr-t{font-size:9pt;color:#3A3F45;}
   /* 영역 인쇄 — 반 전체를 한 표로(자율만, 진로만 …). 쪽마다 제목·머리줄을 다시 */
   table.pr-list{table-layout:fixed;}
   .pr-list col.c-n{width:11mm;} .pr-list col.c-nm{width:19mm;} .pr-list col.c-b{width:16mm;}
@@ -3258,6 +3267,11 @@ async function renderStuOut(){
             <div class="s-id">${esc(st.g)}학년 ${esc(st.c)}반 ${esc(st.n)}번 · ${hakbunOf(st.g, st.c, st.n)}</div></div>
           <div class="s-btns">${fsCtl('v')}
             ${SOLO || EMBED || !can ? '' : '<button type="button" class="btn line new-win" id="soloBtn" title="이 학생만 새 창으로 — 창 두 개를 띄워 놓고 작업할 때">↗ 새 창</button>'}
+            ${EMBED ? '' : `<details class="form-dl stu-print" id="stuPrint"><summary class="btn line" title="보조자료의 기재 내용을 인쇄합니다(유의 사항은 빼고)">🖨 인쇄</summary><div class="form-dl-menu">
+              <button type="button" data-sp="one">이 학생 인쇄</button>
+              <button type="button" data-sp="all">${esc(st.g)}학년 ${esc(st.c)}반 전체 인쇄 <span class="d">— 학생마다 따로</span></button>
+              <label><input type="checkbox" id="spSelf"${st.prSelf ? ' checked' : ''}> 학생 글도 인쇄 <span class="d">— 학생보고서 · 자기 평가서 …</span></label>
+              <label title="반 전체를 양면으로 찍을 때 — 쪽 수가 홀수인 학생 뒤에 빈 쪽을 넣어, 학생마다 새 종이 앞면에서 시작합니다"><input type="checkbox" id="spDup"${prDup() ? ' checked' : ''}> 양면 인쇄용 <span class="d">— 학생마다 새 종이에서</span></label></div></details>`}
             ${can ? `<button type="button" class="btn${st.drOpen ? ' pri' : ''}" id="drOpenBtn" aria-pressed="${!!st.drOpen}" title="오른쪽에 작성 칸을 띄웁니다 — 보조자료의 「→ 자율」 로 붙여 고칩니다">✏️ 작성</button>` : ''}</div>
         </div>
         <div class="s-sum">${ordered.map(gr => `<span class="tag ${SGB_TAG_CLS[(gr.a.tags || [])[0]] || ''}">${esc(tagTxt(gr.a))} ${gr.list.length}</span>`).join('')}</div>
@@ -3317,6 +3331,10 @@ async function renderStuOut(){
     const on = document.querySelector('#stus .stu.on');
     if (on) on.scrollIntoView({ block: 'center' });
   };
+  if ($('stuPrint')){
+    $('stuPrint').onclick = e => { const b = e.target.closest('[data-sp]'); if (b) stuPrint(b.dataset.sp); };
+    $('stuPrint').onchange = e => { if (e.target.id === 'spSelf') st.prSelf = e.target.checked; if (e.target.id === 'spDup') st.prDup = e.target.checked; save(); };
+  }
   if ($('soloBtn')) $('soloBtn').onclick = () => popWin(`saenggibu.html?solo=1&k=${encodeURIComponent(key)}`, 'sgbSolo', 1000);   // 팝업 창(선생님 요청) — 다시 누르면 같은 창에 그 학생
   $('mNav').onclick = e => { const b = e.target.closest('.m-step'); if (b) openStudent(b.dataset.k, b.dataset.n); };
   if ($('volSplitBtn')) $('volSplitBtn').onclick = e => {
@@ -4324,8 +4342,8 @@ async function drAppend(k, text){
 // 개세특·행특은 비어 있으면 그 칸을 찍지 않는다(선생님 요청 2026-10-28 — 개세특은 없는 학생이 많다). 자율·진로는 비어도 「작성 전」 으로
 const DR_PR_SKIP = new Set(['gae', 'haeng']);
 const prDate = () => { const t = new Date(); return `${t.getFullYear()}. ${t.getMonth() + 1}. ${t.getDate()}.`; };
-const prHead = (big, small, ds) => `<header class="pr-head"><div class="pr-who"><b class="pr-nm">${big}</b> <span class="pr-id">${small}</span></div>
-  <div class="pr-doc"><b>학교생활기록부 기재안</b> <span>${ds}</span></div></header>`;
+const prHead = (big, small, ds, doc = '학교생활기록부 기재안') => `<header class="pr-head"><div class="pr-who"><b class="pr-nm">${big}</b> <span class="pr-id">${small}</span></div>
+  <div class="pr-doc"><b>${doc}</b> <span>${ds}</span></div></header>`;
 // 인쇄 글꼴(본문 명조) — 인쇄할 때만 불러온다. 못 불러오면(학교 망 등) 2초만 기다리고 바탕체로 찍는다
 let prFontCss = null;
 async function prFonts(){
@@ -4446,6 +4464,65 @@ function prDuplex(){
     }
   });
   return blanks;
+}
+// ── 학생별 보조자료 인쇄(선생님 2026-12-02) — 이 학생만 / 이 반 전체(학생마다 따로). 기재 내용만 깔끔하게:
+// 유의 사항 · 입력 경로는 빼고, 학생 글(학생보고서 · 자기 평가서 …)은 고를 때만(「학생 글도 인쇄」 — 기억한다). 봉사는 누가기록 표 하나로 맨 아래.
+// 영역 묶음 차례는 학생 화면과 같고, 행특을 가려 둔 담임은 행특 보조자료도 뺀다(화면과 같이). 양면 인쇄용은 작성 인쇄와 같은 값(prDup)
+async function spItemsOf(key){
+  const d = await loadStudent(key);
+  const items = [...(d?.items || [])];
+  for (const m of sgbMisFor(META?.mismatch, key).borrow){      // 학번·이름이 어긋나 다른 번호에 적힌 이 학생 자료(학생 화면처럼)
+    let src = null; try { src = await loadStudent(sgbMisKey(m)); } catch (e) {}
+    for (const it of src?.items || []) if (it.a === m.a) items.push(it);
+  }
+  return { nm: d?.nm || '', items };
+}
+function spPageHtml(x, i, total, ds, self, noH){
+  const onlyH = a => (a.tags || []).length > 0 && a.tags.every(t => t === '행');
+  const groups = new Map();
+  for (const it of x.items){
+    const a = actById(it.a);
+    if (!a || sgbIsVolunteer(a) || (noH && onlyH(a))) continue;
+    if (!(it.b || '').trim() && !(self && (it.s || '').trim())) continue;   // 기재 내용이 없는 줄은 뺀다
+    const k = groupKey(a);
+    if (!groups.has(k)) groups.set(k, { a, list: [] });
+    groups.get(k).list.push({ a, it });
+  }
+  const rows = [...groups.values()].sort((p, q) => groupRank(p.a) - groupRank(q.a)).map(gr =>
+    `<tr class="sp-grp"><td><b>${esc(tagTxt(gr.a))}</b><span>${gr.list.length}건</span></td></tr>` + gr.list.map(({ a, it }) => {
+      const b = (it.b || '').trim(), s = self ? (it.s || '').trim() : '';
+      const meta = [a.dept, roundTxt(a), b ? `${sgbNeisBytes(b).toLocaleString()}바이트` : ''].filter(Boolean).join(' · ');
+      return `<tr class="pr-sec sp-act"><td><div class="pr-sh"><b>${esc(a.title)}</b><span class="pr-bytes">${esc(meta)}</span></div>
+        ${b ? `<div class="pr-t">${esc(b)}</div>` : ''}${s ? `<div class="sp-self"><b>${esc(a.self || '학생 글')}</b><div class="pr-t">${esc(s)}</div></div>` : ''}</td></tr>`;
+    }).join('')).join('');
+  return `<section class="pr-page"><table class="pr-frame">
+    <thead><tr><td>${prHead(esc(x.nm), `${esc(x.g)}학년 ${esc(x.c)}반 ${esc(x.n)}번`, ds, '생기부 보조자료 · 기재 내용')}</td></tr></thead>
+    <tbody>${rows || '<tr class="pr-sec"><td><span class="pr-empty">기재 내용이 있는 보조자료가 없습니다</span></td></tr>'}${prVolHtml(sgbVolunteerRows(x.items, actById))}</tbody>
+    <tfoot><tr><td><footer class="pr-foot"><span>${self ? '학생 글 포함' : ''}</span><span>${i + 1} / ${total}</span></footer></td></tr></tfoot>
+  </table></section>`;
+}
+async function stuPrint(which){
+  const g = st.g, c = st.c, ck = `${g}-${c}`;
+  const roster = (rosterView()[ck] || []).filter(r => !r.extra);
+  const people = which === 'one' ? [{ n: st.n, nm: (roster.find(r => String(r.n) === String(st.n)) || {}).nm || '' }]
+    : roster.map(r => ({ n: r.n, nm: r.nm }));
+  if ($('stuPrint')) $('stuPrint').open = false;
+  if (which === 'all') toast(`${g}학년 ${c}반 ${people.length}명의 보조자료를 모으는 중…`, 3000);
+  const self = !!st.prSelf, noH = drCanWrite(g, c) && !!st.hideHaeng;
+  let data;
+  try { data = await Promise.all(people.map(async p => { const r = await spItemsOf(`${ck}-${p.n}`); return { ...p, g, c, nm: p.nm || r.nm, items: r.items }; })); }
+  catch (e) { toast('보조자료를 불러오지 못했습니다 — 잠시 뒤 다시 눌러 주세요'); return; }
+  const has = x => x.items.some(it => { const a = actById(it.a); return !!a && ((it.b || '').trim() || sgbIsVolunteer(a) || (self && (it.s || '').trim())); });
+  const list = which === 'one' ? data : data.filter(has);
+  if (!list.length){ toast('인쇄할 보조자료가 없습니다'); return; }
+  const ds = prDate();
+  $('printArea').innerHTML = list.map((x, i) => spPageHtml(x, i, list.length, ds, self, noH)).join('');
+  await prFonts();
+  const notes = [];
+  if (which === 'all' && data.length > list.length) notes.push(`보조자료가 없는 학생 ${data.length - list.length}명은 뺐습니다`);
+  if (which === 'all' && prDup()){ const blanks = prDuplex(); if (blanks) notes.push(`양면 인쇄용 빈 쪽 ${blanks}장을 넣었습니다`); }
+  if (notes.length) toast(notes.join(' · '), 6000);
+  window.print();
 }
 window.addEventListener('afterprint', () => { $('printArea').innerHTML = ''; });   // 인쇄가 끝나면 비운다(행특이 화면 뒤에 남지 않게)
 // ── 우리 반 생기부(담임) ── 반 전체를 한 페이지에. 한눈에(학생 × 영역 바이트) · 자율 · 진로 · 개세특 · 행특,
