@@ -156,7 +156,7 @@ const FILE2 = await xlsxFile('sgb-5.xlsx', { dropOfficers: true, robotText: '로
 // ── 1. 해석 (페이지의 순수 함수 블록을 그대로) ──
 console.log('\n[해석]');
 const code = HTML.match(/<script id="sgbParser">([\s\S]*?)<\/script>/)[1];
-const P = new Function(code + ';return { sgbParseBook, sgbBuildDocs, sgbBookToSheets, sgbSheetInfo, sgbCompare, sgbMerge, sgbFormOf, sgbExportPlan, sgbRowHeight, sgbVolunteerRows, sgbMismatches, sgbOddSheets, sgbActKey, sgbStamp, sgbLookalikes, sgbApplyFix, sgbFresh, sgbRosterView, sgbMisFor, sgbAreaTags, sgbNeisBytes, sgbNeisLimit, sgbDiff, sgbUsed, sgbRowEdit, sgbApplyRowFix, sgbRowFixUpload, sgbRowSig, sgbActRecount, sgbRowUpd, sgbRowUpdUpload, sgbFreshRow, sgbHomeAt, sgbHomeActs, sgbHomeStus };')();
+const P = new Function(code + ';return { sgbParseBook, sgbBuildDocs, sgbBookToSheets, sgbSheetInfo, sgbCompare, sgbMerge, sgbFormOf, sgbExportPlan, sgbRowHeight, sgbVolunteerRows, sgbMismatches, sgbOddSheets, sgbActKey, sgbStamp, sgbLookalikes, sgbApplyFix, sgbFresh, sgbRosterView, sgbMisFor, sgbAreaTags, sgbNeisBytes, sgbNeisLimit, sgbDiff, sgbUsed, sgbRowEdit, sgbApplyRowFix, sgbRowFixUpload, sgbRowSig, sgbActRecount, sgbRowUpd, sgbRowUpdUpload, sgbFreshRow, sgbHomeAt, sgbHomeActs, sgbHomeStus, sgbXlGroup, SGB_XL_GROUPS };')();
 const wb1 = XLSX.read(fs.readFileSync(FILE1), { type: 'buffer' });
 const parsed = P.sgbParseBook(P.sgbBookToSheets(XLSX, wb1));
 const act = t => parsed.activities.find(a => a.sheet.includes(t));
@@ -333,8 +333,22 @@ check('창체 일정 — 칸마다 v{j}', P.sgbFormOf(ewb.getWorksheet(sch.sheet
 check('Firestore 에 담을 수 있다(배열 안 배열 없음)', !nested(rform) && !nested(mform));
 const plan = P.sgbExportPlan(P.sgbBuildDocs(parsed).meta,
   Object.fromEntries(parsed.activities.map(a => [a.id, parsed.actRows.get(a.id)])), { [robot.id]: rform, [math.id]: mform });
-check('내려받기 — 원본 시트 차례 그대로, 목차는 맨 뒤', plan.length === 8 && plan.at(-1).name === '목차'
-  && plan.slice(0, 7).map(x => x.name).join('|') === sheets().map(([n]) => n).filter(n => n.startsWith('<') && n !== '<자>메모').join('|'), plan.map(x => x.name));
+// 영역 차례(선생님 2026-12-02): 목차 · 창체 일정 · 봉사 · 자율 · 자율or진로 · 진로 · 동아리 · 개세특 · 행발 · 기타
+check('영역 묶음 — 창체 일정 0 · 봉사(누) 1 · 자 2 · 자or진 3 · 진 4 · 동 5 · 개 6 · 행 7 · 꼬리표 없음 8',
+  [['sch', []], ['act', ['누']], ['act', ['자']], ['act', ['자', '진']], ['act', ['진']], ['act', ['동']], ['act', ['개']], ['act', ['행']], ['act', []]]
+    .map(([k, t]) => P.sgbXlGroup(k, t)).join() === '0,1,2,3,4,5,6,7,8');
+{
+  const orig = sheets().map(([n]) => n).filter(n => n.startsWith('<') && n !== '<자>메모');
+  const g = plan.slice(1).map(x => x.grp);
+  check('내려받기 — 목차가 맨 앞, 그다음 영역 차례(같은 영역 안은 원본 차례), 시트는 빠짐없이', plan.length === 8 && plan[0].name === '목차'
+    && g.every((x, i) => !i || g[i - 1] <= x) && plan.slice(1).map(x => x.name).sort().join('|') === [...orig].sort().join('|')
+    && plan.slice(1).every((x, i, A) => !i || A[i - 1].grp < x.grp || orig.indexOf(A[i - 1].name) < orig.indexOf(x.name)), plan.map(x => `${x.grp}:${x.name}`));
+  const cs = new Map();
+  check('— 시트 탭 색은 영역마다 하나(같은 영역은 같은 색, 다른 영역은 다른 색) · 목차는 짙은 회색',
+    plan.slice(1).every(x => (cs.get(x.grp) ?? cs.set(x.grp, x.tab.argb).get(x.grp)) === x.tab.argb && x.tab.argb === P.SGB_XL_GROUPS[x.grp].c)
+    && new Set(P.SGB_XL_GROUPS.map(x => x.c)).size === P.SGB_XL_GROUPS.length && plan[0].tab.argb === 'FF374151');
+  check('— 목차 「구분」 은 영역 이름(창체 일정 · 봉사(누가기록) · 자율 또는 진로 …)', plan[0].rows.every((r, i) => r[1] === P.SGB_XL_GROUPS[plan[i + 1].grp].t), plan[0].rows.map(r => r[1]));
+}
 const rp2 = plan.find(x => x.name === robot.sheet);
 check('로봇 시트 — 원본 칸 차례대로 값(순번 1, 학년반번호 칸 없음, 기재 내용 H열)',
   rp2.styled && rp2.rows[0][2] === 1 && rp2.rows[0][3] === 1 && rp2.rows[0][6] === '김가람' && rp2.rows[0][8].startsWith('로봇 코딩'), rp2.rows[0]);
@@ -697,7 +711,7 @@ console.log('\n[관리자가 고친 값]');
   const top = rp.form.rows.filter(r => r.r <= rp.form.h).flatMap(r => r.cells.map(c => c.t));
   check('엑셀로 받기 — 원본 양식의 위쪽 안내 칸이 고친 값(부서·활동명)', top.includes('고친 활동명') && top.includes('진로진학부') && !top.includes('과학중점부'), top);
   check('— 고친 꼬리표는 시트 이름에', rp.name === '<진>과중(로봇공학)-2차', rp.name);
-  check('— 목차에도 고친 활동명·부서', plan.at(-1).rows.some(r => r.includes('고친 활동명') && r.includes('진로진학부')));
+  check('— 목차에도 고친 활동명·부서', plan[0].rows.some(r => r.includes('고친 활동명') && r.includes('진로진학부')));
   check('— 저장된 양식 자체는 안 건드린다(받을 때 복사본만)', rform.rows[0].cells.find(c => c.c === 2).t === '과학중점부');
   const c = P.sgbCompare(meta0, parsed);
   P.sgbStamp(c, 'kim@x', 'now');
@@ -1118,12 +1132,13 @@ STORE = { 'students/main': { students: [...ROSTER, { grade: 1, room: 1, num: 3, 
   // 엑셀로 받기 — 내려받은 파일을 열어 본다
   const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#dlBtn')]);
   const dlName = await p.evaluate(() => window.__dlName);
-  check('파일 이름 — 생기부 보조자료_날짜.xlsx', /^생기부 보조자료_\d{4}-\d{2}-\d{2}\.xlsx$/.test(dlName), dlName);
+  check('파일 이름 — 학교생활기록부 기재 보조자료_날짜.xlsx(선생님 2026-12-02)', /^학교생활기록부 기재 보조자료_\d{4}-\d{2}-\d{2}\.xlsx$/.test(dlName), dlName);
   const out = new ExcelJS.Workbook();
   await out.xlsx.readFile(await dl.path());
   const names = out.worksheets.map(w => w.name);
-  check('시트 — 원래 이름·원래 차례, 목차는 맨 뒤', names.length === 8 && names.at(-1) === '목차' && names[0] === sch.sheet && names[2] === robot.sheet, names);
-  check('시트 탭 색 그대로(노랑)', out.getWorksheet(robot.sheet).properties.tabColor?.argb === 'FFFFFF00', out.getWorksheet(robot.sheet).properties.tabColor);
+  check('시트 — 원래 이름, 목차가 맨 앞 · 그다음 창체 일정(영역 차례)', names.length === 8 && names[0] === '목차' && names[1] === sch.sheet && names.includes(robot.sheet), names);
+  check('시트 탭 색은 영역 색(원본의 노랑 대신 — 영역별로 통일) · 목차는 짙은 회색', out.getWorksheet(robot.sheet).properties.tabColor?.argb === P.SGB_XL_GROUPS[P.sgbXlGroup('act', robot.tags)].c
+    && out.getWorksheet('목차').properties.tabColor?.argb === 'FF374151', [robot.tags, out.getWorksheet(robot.sheet).properties.tabColor]);
   check('원본 줄 높이 그대로(120)', out.getWorksheet(robot.sheet).getRow(6).height === 120);
   const toc = out.getWorksheet('목차');
   const tocTxt = []; toc.eachRow(r => tocTxt.push(r.values.join('|')));
