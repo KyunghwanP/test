@@ -1580,7 +1580,7 @@ function sgbRosterView(book, sheetRoster, mismatch = []){
     const cl = out[key] = out[key] || [];
     for (const r of list){
       const hit = cl.find(x => !x.extra && x.n === parseInt(r.n, 10));
-      if (hit){ hit.k = r.k; if (r.nw) hit.nw = r.nw; if (r.md) hit.md = r.md; } else cl.push({ ...r, extra: true });
+      if (hit) hit.k = r.k; else cl.push({ ...r, extra: true });
     }
   }
   // 어긋난 줄 — 적힌 번호의 학생과 이름이 같은 학생 모두 ⚠, 이름이 같은 학생은 건수에도 센다
@@ -1752,49 +1752,84 @@ function sgbRowUpdUpload(parsed, oldRowsById, now){
   for (const a of parsed.activities) if (oldRowsById[a.id]) actRows.set(a.id, sgbRowUpd(actRows.get(a.id) || [], oldRowsById[a.id], now));
   return { ...parsed, actRows };
 }
-// 학생별 꼬리표 — 그 학생 줄이 바뀐 때(u)로. 바뀐 지 7일은 모두에게, 그 뒤에는 이 학생 화면에서 그 활동을 아직 안 본 선생님에게.
-// seen 의 「활동id@학년-반-번호」 = 그 학생 화면에서 본 때의 u
+// 학생별 꼬리표 — 그 학생 줄이 바뀐 때(u)로(이번 배포에서 「수정」 으로 고른 활동은 배포한 때로). 바뀐 지 7일은 모두에게,
+// 그 뒤에는 이 학생 화면에서 그 활동을 아직 안 본 선생님에게. seen 의 「활동id@학년-반-번호」 = 그 학생 화면에서 본 때
 function sgbFreshRow(a, it, key, seen = {}, now = Date.now(), rel = null){
-  if (!it?.u || !a) return '';
-  const v = sgbEff(it.u, rel);
+  if (!a) return '';
+  const lk = sgbRelKind(a, rel);
+  const v = lk === 'mod' ? Date.parse(rel.at) : it?.u ? sgbEff(it.u, rel) : 0;
   if (!v) return '';
   const recent = now - v < SGB_FRESH_DAYS * 864e5;
   const saw = seen[`${a.id}@${key}`];
-  if (!recent && saw && Date.parse(saw) >= Date.parse(it.u)) return '';
+  if (!recent && saw && Date.parse(saw) >= v) return '';
   return 'mod';
 }
-
-// 명단 칩(선생님 2026-12-02 「NEW 혹은 수정」) — 최근 7일 안에 새로 올라온 활동이 든 학생은 'new', 자기 줄이 바뀐 학생은 'mod'.
-// 둘 다면 더 늦은 쪽(같으면 new). 하루 넘게 앞선 날짜는 안 친다. r: 명단 한 줄({ nw, md })
-// seenAt: 이 선생님이 그 학생 화면을 마지막으로 연 때. 배포 기준(rel)이 있으면 7일이 지나도 그 뒤로 열어 보기 전까지는 칩(선생님 「확인하지 못한 사람은 계속」).
-// rel 이 없으면 7일만 — 기준이 없으면 옛 자료까지 모두 칩이 붙는다
-function sgbStuFresh(r, now = Date.now(), seenAt = '', rel = null){
+// 명단 칩(선생님 2026-12-02 「NEW 혹은 수정」) — 그 학생에게 새로 올라온 활동이 있으면 'new', 자기 줄이 바뀌었으면 'mod'(둘 다면 더 늦은 쪽,
+// 같으면 new). 바뀐 지 7일은 모두에게, 이번 배포 기준(rel)이 있으면 7일이 지나도 그 학생 화면을 열어 보기 전까지(선생님 「확인하지 못한 사람은 계속」).
+// 기준이 없으면 7일만 — 옛 자료까지 모두 칩이 붙지 않게. items: 학생 문서의 줄, seenAt: 이 선생님이 그 학생 화면을 마지막으로 연 때
+function sgbChipPick(cands, seenAt, rel, now){
   const sa = Date.parse(seenAt || '') || 0;
-  const t = x => { const v = sgbEff(x, rel); return v && v <= now + 864e5 && (now - v < SGB_FRESH_DAYS * 864e5 || (rel && sa < v)) ? v : 0; };
-  const a = t(r?.nw), b = t(r?.md);
-  return !a && !b ? '' : a >= b ? 'new' : 'mod';
+  let best = null;
+  for (const [k, v] of cands){
+    if (!v || v > now + 864e5) continue;
+    if (!(now - v < SGB_FRESH_DAYS * 864e5 || (rel && sa < v))) continue;
+    if (!best || v > best[1] || (v === best[1] && k === 'new')) best = [k, v];
+  }
+  return best ? best[0] : '';
+}
+function sgbStuChip(items, actOf, seenAt = '', rel = null, now = Date.now()){
+  const cands = [];
+  for (const it of items || []){
+    const a = actOf(it.a);
+    if (!a) continue;
+    const lk = sgbRelKind(a, rel);
+    if (lk){ cands.push([lk, Date.parse(rel.at)]); continue; }
+    if (a.since && a.since === a.upd) cands.push(['new', sgbEff(a.since, rel)]);
+    if (it.u && it.u > (a.since || '')) cands.push(['mod', sgbEff(it.u, rel)]);
+  }
+  return sgbChipPick(cands, seenAt, rel, now);
+}
+// 반 칩 — 그 반에 줄이 있는 활동(byClass)으로 어림한다(학생 문서를 다 읽지 않게). seenAt: 이 선생님이 그 반 명단을 마지막으로 연 때
+function sgbClassChip(ck, acts, seenAt = '', rel = null, now = Date.now()){
+  const cands = [];
+  for (const a of acts || []){
+    if (!((a.byClass || {})[ck] > 0)) continue;
+    const n = sgbActNews(a, rel);
+    if (n) cands.push(n);
+  }
+  return sgbChipPick(cands, seenAt, rel, now);
 }
 // ── 추가·수정 꼬리표 ── 부서가 바로 올리니 '뭐가 새로 들어왔나' 를 앱이 알려 준다(예전엔 시트 이름의 차수로).
 // 올린 지 7일은 모두에게, 그 뒤에는 아직 안 본 선생님에게 볼 때까지. seen: 이 선생님이 본 활동 { id: 그때의 upd }.
 // 처음 날짜 = 바뀐 날짜면 추가, 아니면 수정. 날짜가 없는 옛 기록은 꼬리표 없음.
 const SGB_FRESH_DAYS = 7;
-// 배포 기준(선생님 2026-12-02 「2학기 첫 배포 — 그 뒤 추가·수정된 것은 오늘부터 1주일, 그리고 확인하지 못한 사람은 계속」).
-// rel = { from, at }(saenggibu/rel, 관리 화면에서 정함): from 보다 앞서 바뀐 것은 새 소식으로 치지 않고, from ~ at 사이에 바뀐 것은
-// at(배포한 때)에 바뀐 것으로 본다. rel 이 없으면 바뀐 때 그대로. 돌려주는 값은 ms(0 = 새 소식 아님)
+// 이번 배포(선생님 2026-12-02 「2학기 첫 배포 — 4차 뒤 추가·수정된 시트는 오늘부터 1주일, 확인하지 못한 사람은 계속」).
+// rel = { at, new: [활동 id], mod: [활동 id] }(saenggibu/rel — ⚙ 관리의 「이번 배포」 칸에서 고르고 「지금 배포로 알리기」).
+// 배포(at) 앞에 바뀐 것은 새 소식으로 치지 않고, 고른 활동만 배포한 때에 NEW · 수정. 배포 뒤에 또 바뀌면 그때 것으로(보통 꼬리표).
+// rel 이 없으면 바뀐 때 그대로. sgbEff 는 ms(0 = 새 소식 아님)
 function sgbEff(t, rel){
   const v = Date.parse(t || '');
   if (!v) return 0;
-  if (rel?.from && v < Date.parse(rel.from)) return 0;
-  if (rel?.at && v < Date.parse(rel.at)) return Date.parse(rel.at);
-  return v;
+  return rel?.at && v < Date.parse(rel.at) ? 0 : v;
+}
+function sgbRelKind(a, rel){
+  if (!a || !rel?.at) return '';
+  if (Date.parse(a.upd || a.since || '') > Date.parse(rel.at)) return '';
+  return (rel.new || []).includes(a.id) ? 'new' : (rel.mod || []).includes(a.id) ? 'mod' : '';
+}
+// 활동의 새 소식 — [new|mod, 때(ms)] 또는 null
+function sgbActNews(a, rel){
+  const lk = sgbRelKind(a, rel);
+  if (lk) return [lk, Date.parse(rel.at)];
+  const v = sgbEff(a?.upd, rel);
+  return v ? [a.since && a.since === a.upd ? 'new' : 'mod', v] : null;
 }
 function sgbFresh(a, seen = {}, now = Date.now(), rel = null){
-  if (!a?.upd) return '';
-  const v = sgbEff(a.upd, rel);
-  if (!v) return '';
-  const recent = now - v < SGB_FRESH_DAYS * 864e5;
+  const n = sgbActNews(a, rel);
+  if (!n) return '';
+  const recent = now - n[1] < SGB_FRESH_DAYS * 864e5;
   if (!recent && seen[a.id] === a.upd) return '';
-  return a.since && a.since === a.upd ? 'new' : 'mod';
+  return n[0];
 }
 
 // ── 첫 화면(안내판) 새 소식 ── 선생님 2026-12-01 「최근」 은 둘 다 — 지난번에 본 뒤(prev: 이 기기에서 지난번에 연 때)와 최근 7일.
@@ -1806,15 +1841,15 @@ function sgbHomeAt(at, prev, now = Date.now(), rel = null){
 }
 // 최근 올라오거나 바뀐 활동 — 바뀐 때(upd, 없으면 since) 최근 것부터. kind: 처음 올림(new) · 내용이 바뀜(mod)
 function sgbHomeActs(acts, prev, now = Date.now(), rel = null){
-  return (acts || []).map(a => { const h = sgbHomeAt(a.upd || a.since, prev, now, rel);
-    return h && { a, ...h, kind: a.since && a.upd && a.since !== a.upd ? 'mod' : 'new' }; })
+  return (acts || []).map(a => { const lk = sgbRelKind(a, rel), h = lk ? sgbHomeAt(rel.at, prev, now) : sgbHomeAt(a.upd || a.since, prev, now, rel);
+    return h && { a, ...h, kind: lk || (a.since && a.upd && a.since !== a.upd ? 'mod' : 'new') }; })
     .filter(Boolean).sort((x, y) => y.t - x.t);
 }
 // 우리 반에서 바뀐 학생 — 학생 문서(saenggibuStu)의 줄마다 바뀐 때(u, sgbRowUpd). docs: [{ key, n, nm, items }]
 // 지난번 뒤 바뀐 학생 먼저, 그다음 번호 차례. acts: 바뀐 활동 id 들
-function sgbHomeStus(docs, prev, now = Date.now(), rel = null){
+function sgbHomeStus(docs, prev, now = Date.now(), rel = null, actOf = () => null){
   return (docs || []).map(d => {
-    const hits = (d?.items || []).map(it => ({ it, h: sgbHomeAt(it.u, prev, now, rel) })).filter(x => x.h);
+    const hits = (d?.items || []).map(it => ({ it, h: sgbRelKind(actOf(it.a), rel) ? sgbHomeAt(rel.at, prev, now) : sgbHomeAt(it.u, prev, now, rel) })).filter(x => x.h);
     if (!hits.length) return null;
     return { key: d.key, n: d.n, nm: d.nm, t: Math.max(...hits.map(x => x.h.t)), isNew: hits.some(x => x.h.isNew),
       acts: [...new Set(hits.map(x => x.it.a))] };
@@ -2241,17 +2276,8 @@ function sgbBuildDocs(parsed, partBytes = SGB_PART_BYTES){
     return { ...a, parts };
   });
   const roster = {};
-  // k: 그 학생의 자료 건수(명단 옆 숫자). 명단의 NEW · 수정 칩(선생님 2026-12-02)을 학생 문서를 읽지 않고 그리게 —
-  // nw: 그 학생이 든 활동이 처음 올라온 가장 늦은 때(since), md: 그 학생 줄이 처음 올린 뒤에 바뀐 가장 늦은 때(u). 없으면 안 적는다
-  const sinceOf = new Map(parsed.activities.map(a => [a.id, a.since || '']));
-  for (const st of parsed.students){
-    const e = { n: st.n, nm: st.nm, k: st.items.length };
-    let nw = '', md = '';
-    for (const it of st.items){ const s = sinceOf.get(it.a) || ''; if (s > nw) nw = s; if (it.u && it.u > s && it.u > md) md = it.u; }
-    if (nw) e.nw = nw;
-    if (md) e.md = md;
-    (roster[st.g + '-' + st.c] = roster[st.g + '-' + st.c] || []).push(e);
-  }
+  // k: 그 학생의 자료 건수(명단 옆 숫자)
+  for (const st of parsed.students) (roster[st.g + '-' + st.c] = roster[st.g + '-' + st.c] || []).push({ n: st.n, nm: st.nm, k: st.items.length });
   // 시트 차례(활동·창체 일정 섞어서) — 합친 것이면 sgbMerge 가 정한 것, 아니면 파일 안 차례
   const order = parsed.order || [...parsed.activities, ...parsed.schedules]
     .map((x, i) => [x.id, (x.pos ?? 999) + i / 1e4]).sort((p, q) => p[1] - q[1]).map(p => p[0]);
@@ -2938,10 +2964,9 @@ function markSeenStu(key){
   try { localStorage.setItem(SEEN_KEY, JSON.stringify(SEEN)); } catch (e) {}
 }
 function markSeenRows(items, key){
-  let dirty = false;
-  for (const it of items){ if (!it.u) continue; const k = `${it.a}@${key}`;
-    if (!SEEN[k] || Date.parse(SEEN[k]) < Date.parse(it.u)){ SEEN[k] = it.u; dirty = true; } }
-  if (dirty) try { localStorage.setItem(SEEN_KEY, JSON.stringify(SEEN)); } catch (e) {}
+  const now = new Date().toISOString();
+  for (const it of items) SEEN[`${it.a}@${key}`] = now;     // 본 때(이번 배포에서 「수정」 으로 고른 활동은 줄에 u 가 없어도 본 것으로)
+  try { localStorage.setItem(SEEN_KEY, JSON.stringify(SEEN)); } catch (e) {}
 }
 // 학생별 「수정」 — 그 학생 줄이 바뀌었을 때만(활동의 다른 학생 줄이 바뀐 것으로는 안 뜬다)
 const freshRowHtml = (a, it, key) => sgbFreshRow(a, it, key, SEEN, Date.now(), REL) ? `<span class="fresh mod" title="이 학생 내용이 바뀜 · ${fmtAt(it.u)}">수정</span>` : '';
@@ -2970,7 +2995,7 @@ async function loadMeta(){
   const changed = !META || !next || META.at !== next.at;
   META = sgbApplyFix(next);                // 관리자가 앱에서 고친 값으로 덮어 보인다(원본은 그대로)
   if (changed){ stuCache.clear(); actCache.clear(); }
-  try { const r = (await getDoc(doc(fbDb, 'saenggibu', 'rel'))).data(); REL = r?.from && r?.at ? r : null; } catch (e) { REL = null; }
+  try { const r = (await getDoc(doc(fbDb, 'saenggibu', 'rel'))).data(); REL = r?.at ? r : null; } catch (e) { REL = null; }
   // 최근 올린 파일 — 위쪽 줄 한 줄을 통째로 먹어서(선생님 2026-10-29) 「📤 엑셀 올리기」 에 마우스를 올리면 보이게만
   $('upBtn').title = META ? `최근 올린 파일: ${META.file || ''}${META.at ? ' · ' + fmtAt(META.at) : ''}` : '';
   await loadDirty();
@@ -3155,13 +3180,28 @@ function movedSet(){
 }
 const freshChip = f => f ? `<span class="fresh ${f}" title="최근 7일 안에 ${f === 'new' ? '새로 올라온 활동이 있습니다' : '내용이 바뀐 자료가 있습니다'}">${f === 'new' ? 'NEW' : '수정'}</span>` : '';
 // 반 칩 — 그 반 학생 가운데 NEW 가 하나라도 있으면 NEW, 아니면 수정
-const stuFresh = (r, ck) => sgbStuFresh(r, Date.now(), SEEN[`@${ck}-${r.n}`], REL);
-const classFresh = (list, ck) => { const fs = (list || []).map(r => stuFresh(r, ck)); return fs.includes('new') ? 'new' : fs.includes('mod') ? 'mod' : ''; };
+const classFresh = ck => sgbClassChip(ck, META?.activities, SEEN[`@c:${ck}`], REL);
+const stuChipOf = (items, key) => sgbStuChip(items, actById, SEEN['@' + key], REL);
+// 명단 칩 — 학생 문서를 읽어(읽은 것은 다시 안 읽는다) 학생마다 NEW · 수정을 붙인다. 반을 바꾸면 늦게 온 답은 버린다
+function stuChipSet(k, n, f){
+  const b = document.querySelector(`#stus .stu[data-k="${k}"][data-n="${n}"]`);
+  if (!b) return;
+  b.querySelector('.fresh')?.remove();
+  if (f) b.querySelector('.nm').insertAdjacentHTML('afterend', freshChip(f));
+}
+async function stuChipsLoad(list){
+  const seq = stuChipsLoad.seq = (stuChipsLoad.seq || 0) + 1;
+  await Promise.all(list.filter(r => r.cnt || r.warn).map(async r => {
+    let d = null;
+    try { d = await loadStudent(`${r.k}-${r.n}`); } catch (e) { return; }
+    if (seq === stuChipsLoad.seq) stuChipSet(r.k, r.n, stuChipOf(d?.items, `${r.k}-${r.n}`));
+  }));
+}
 function rosterRows(list, withClass){
   const mv = movedSet();
   return list.map(r => { const m = mv.get(`${r.k}-${r.n}|${String(r.nm || '').replace(/\s+/g, '')}`);
     return `<button type="button" class="stu${m ? ' gone' : ''}${r.k === st.g + '-' + st.c && String(r.n) === String(st.n) ? ' on' : ''}" data-k="${r.k}" data-n="${r.n}">
-    <span class="num">${withClass ? esc(r.k) + '-' : ''}${r.n}</span><span class="nm">${esc(r.nm)}${m ? `<span class="moved-tag">${esc(m.kind || '학적 변동')}</span>` : ''}</span>${freshChip(stuFresh(r, r.k))}${r.warn ? '<span class="w" title="학번·이름이 편성표와 다른 자료가 있습니다">⚠</span>' : ''}${r.cnt ? `<span class="k">${r.cnt}</span>` : ''}</button>`; }).join('');
+    <span class="num">${withClass ? esc(r.k) + '-' : ''}${r.n}</span><span class="nm">${esc(r.nm)}${m ? `<span class="moved-tag">${esc(m.kind || '학적 변동')}</span>` : ''}</span>${r.warn ? '<span class="w" title="학번·이름이 편성표와 다른 자료가 있습니다">⚠</span>' : ''}${r.cnt ? `<span class="k">${r.cnt}</span>` : ''}</button>`; }).join('');
 }
 async function renderStu(){
   drFlush(); drUnwatch();
@@ -3196,10 +3236,10 @@ async function renderStu(){
       <div class="cls-pc">${grades.map(g => { const open = !fold.includes(g); return `<button type="button" class="cl-grade" data-g="${g}" aria-expanded="${open}">
           ${g}학년<span class="cl-caret">${open ? '▾' : '▸'}</span></button>
         <div class="cl-list" data-g="${g}"${open ? '' : ' hidden'}>${cls.filter(k => k.split('-')[0] === g).map(k => `<button type="button" class="cl-item${k === cur && !q ? ' on' : ''}" data-k="${k}"${k === ROLE.home ? ' title="담임 반"' : ''}>
-          <span>${k.split('-')[1]}반${k === ROLE.home ? '<span class="cl-me" aria-label="담임 반">✏️</span>' : ''}${freshChip(classFresh(roster[k], k))}</span><span class="cl-cnt">${roster[k].length}</span></button>`).join('')}</div>`; }).join('')}</div>
+          <span>${k.split('-')[1]}반${k === ROLE.home ? '<span class="cl-me" aria-label="담임 반">✏️</span>' : ''}${freshChip(classFresh(k))}</span><span class="cl-cnt">${roster[k].length}</span></button>`).join('')}</div>`; }).join('')}</div>
       <div class="cls-m">
         <div class="seg">${grades.map(g => `<button type="button" class="g-tab${g === st.g ? ' on' : ''}" data-g="${g}">${g}학년</button>`).join('')}</div>
-        <div class="cls-grid">${inG.map(k => `<button type="button" class="cl-item${k === cur && !q ? ' on' : ''}" data-k="${k}">${k.split('-')[1]}반${k === ROLE.home ? '<span class="cl-me" aria-label="담임 반">✏️</span>' : ''}${freshChip(classFresh(roster[k], k))}</button>`).join('')}</div>
+        <div class="cls-grid">${inG.map(k => `<button type="button" class="cl-item${k === cur && !q ? ' on' : ''}" data-k="${k}">${k.split('-')[1]}반${k === ROLE.home ? '<span class="cl-me" aria-label="담임 반">✏️</span>' : ''}${freshChip(classFresh(k))}</button>`).join('')}</div>
       </div>
     </nav>
     <section class="p-roster" aria-label="학생 명단"><div class="roster-head">${head}<button type="button" class="list-off-btn" id="listOffBtn" title="반·명단을 숨기고 넓게 봅니다 — 위쪽 ☰ 로 다시">« 숨기기</button></div>
@@ -3235,6 +3275,9 @@ async function renderStu(){
   };
   $('listOffBtn').onclick = () => { st.listOff = true; save(); listApply(); };
   drFracApply(); drSplitWire(); listApply();
+  // 명단 칩 — 그 반에 칩(새 소식)이 있을 때만 학생 문서를 읽는다(읽기를 아끼려고 — 한 번 읽은 학생은 다시 안 읽는다). 찾기 목록은 읽지 않는다.
+  // 반을 열어 본 때를 남긴다 — 1주일이 지난 반 칩은 그 반을 열어 보면 빠진다
+  if (!q){ if (classFresh(cur)) stuChipsLoad(list); SEEN[`@c:${cur}`] = new Date().toISOString(); try { localStorage.setItem(SEEN_KEY, JSON.stringify(SEEN)); } catch (e) {} }
   if (st.n) await renderStuOut();
 }
 // 학생 하나 열기 — 명단 단추·이전/다음에서 같이 쓴다
@@ -3373,8 +3416,7 @@ async function renderStuOut(){
   markSeen([...new Set(items.map(it => it.a))].map(actById));   // 꼬리표는 그린 뒤에 — 이번에는 보이고 다음부터 빠진다
   markSeenRows(items, key);
   markSeenStu(key);
-  { const b = document.querySelector(`#stus .stu[data-k="${st.g}-${st.c}"][data-n="${st.n}"]`), r = (rosterView()[`${st.g}-${st.c}`] || []).find(x => String(x.n) === String(st.n));
-    if (b && r){ b.querySelector('.fresh')?.remove(); const f = stuFresh(r, `${st.g}-${st.c}`); if (f) b.querySelector('.nm').insertAdjacentHTML('afterend', freshChip(f)); } }
+  stuChipSet(`${st.g}-${st.c}`, st.n, stuChipOf(items, key));   // 열어 봤으니 명단 칩을 다시(1주일이 지났으면 빠진다)
   // 사진 — 작은 것(반 문서)을 먼저, 고화질(워커)이 오면 바꿔 끼운다. 누르면 크게
   (async () => {
     const g = parseInt(st.g, 10), c = parseInt(st.c, 10), n = parseInt(st.n, 10);
@@ -4883,7 +4925,7 @@ async function homeStus(prev, now){
   }));
   if (!HOME || seq !== homeStus.seq) return;
   const ok = docs.filter(Boolean), fail = docs.length - ok.length, none = fail && !ok.length;
-  const hits = sgbHomeStus(ok, prev, now, REL);
+  const hits = sgbHomeStus(ok, prev, now, REL, actById);
   const nNew = hits.filter(x => x.isNew).length;
   const stat = $('hmStatStu');
   if (stat) stat.innerHTML = `<strong>${none ? '?' : hits.length}</strong><span>우리 반 바뀐 학생</span>${nNew ? `<em>NEW ${nNew}</em>` : ''}${fail ? `<em class="warn">확인 못 함 ${fail}</em>` : ''}`;
@@ -5330,17 +5372,20 @@ async function renderAdmin(){
       <td>${esc(a.title)}${a.orig ? ' <span class="fixed" title="앱에서 고침">✏</span>' : ''}</td>
       <td>${esc(a.dept || '')}</td><td class="d">${esc(a.sheet)}</td>
       <td>${esc(whoTxt(a.by) || '-')}</td><td class="d">${a.upd ? fmtAt(a.upd) : ''}</td><td class="n">${cntOf(a)}</td>
+      <td><select class="rel-pick" data-id="${esc(a.id)}" aria-label="${esc(a.title)} 이번 배포">${[['', '—'], ['new', 'NEW'], ['mod', '수정']].map(([v, t]) =>
+        `<option value="${v}"${(v === 'new' && (REL?.new || []).includes(a.id)) || (v === 'mod' && (REL?.mod || []).includes(a.id)) ? ' selected' : ''}>${t}</option>`).join('')}</select></td>
       <td><button type="button" class="btn adm-ed" data-id="${esc(a.id)}">✏ 고치기</button></td></tr>`;
     p.innerHTML = `<h3>⚙ 관리 <span class="d">— 선생님에게만 보입니다</span></h3>
       <div class="sec">잘못 올라간 것은 골라서 지우고, 부서·활동명 같은 안내는 바로 고칩니다(엑셀을 다시 올리지 않아도 됩니다).
         고친 값은 부서가 같은 파일을 다시 올려도 남습니다.</div>
-      <div class="sec" id="relBox"><b>📣 새 소식 기준(배포)</b>
-        <span class="d">— 고른 날부터 올라오거나 바뀐 것을 「지금 배포한 것」 으로 보고, 1주일 동안, 그리고 선생님마다 확인할 때까지 NEW · 수정 칩으로 알립니다. 그 날 앞의 것은 알리지 않습니다.</span>
-        <div class="row"><label>이 날부터 <input type="date" id="relFrom" value="${esc((REL?.from ? new Date(Date.parse(REL.from) + 9 * 3600e3).toISOString() : '').slice(0, 10))}"></label>
-          <button type="button" class="btn" id="relGo">지금 배포로 알리기</button>
-          ${REL ? `<span class="d" id="relNow">지금 기준: ${esc(fmtAt(REL.from))} 이후 → ${esc(fmtAt(REL.at))} 배포</span> <button type="button" class="btn line" id="relOff">기준 끄기</button>` : '<span class="d">지금은 기준이 없습니다(바뀐 지 7일만)</span>'}</div></div>
+      <div class="sec" id="relBox"><b>📣 이번 배포</b>
+        <span class="d">— 아래 표의 「이번 배포」 칸에서 NEW · 수정을 고르고 「지금 배포로 알리기」 를 누르면, 고른 활동을 지금 배포한 것으로 보고
+          1주일 동안, 그리고 선생님마다 확인할 때까지 칩으로 알립니다. 지금 앞에 바뀐 다른 것은 알리지 않고, 앞으로 올리는 것은 늘 알립니다.</span>
+        <div class="row"><button type="button" class="btn" id="relGo">지금 배포로 알리기</button>
+          ${REL ? `<span class="d" id="relNow">${esc(fmtAt(REL.at))} 배포 · NEW ${(REL.new || []).length} · 수정 ${(REL.mod || []).length}</span> <button type="button" class="btn line" id="relOff">배포 기준 끄기</button>`
+            : '<span class="d">아직 배포 기준이 없습니다(바뀐 지 7일만 알림)</span>'}</div></div>
       <div class="adm-wrap"><table class="adm-tb"><thead><tr><th><input type="checkbox" id="admAll" aria-label="모두 고르기"></th>
-        <th>구분</th><th>활동명</th><th>부서</th><th>시트</th><th>올린 사람</th><th>날짜</th><th>건수</th><th></th></tr></thead>
+        <th>구분</th><th>활동명</th><th>부서</th><th>시트</th><th>올린 사람</th><th>날짜</th><th>건수</th><th>이번 배포</th><th></th></tr></thead>
         <tbody>${items.map(row).join('')}</tbody></table></div>
       <div class="row"><button type="button" class="btn" id="admDel" disabled>🗑 고른 것 지우기</button>
         <button type="button" class="btn" id="admClose">닫기</button><span id="admMsg"></span></div>
@@ -5351,16 +5396,16 @@ async function renderAdmin(){
     $('admAll').onchange = e => { cks().forEach(c => { c.checked = e.target.checked; }); sync(); };
     $('admClose').onclick = () => { p.style.display = 'none'; };
     $('relGo').onclick = async () => {
-      const v = $('relFrom').value;
-      if (!v){ toast('날짜를 골라 주세요'); return; }
-      const from = new Date(`${v}T00:00:00+09:00`).toISOString(), at = new Date().toISOString();
-      if (Date.parse(from) > Date.parse(at)){ toast('오늘보다 뒤 날짜는 고를 수 없습니다'); return; }
-      try { await setDoc(doc(fbDb, 'saenggibu', 'rel'), { from, at, by: me() }); REL = { from, at, by: me() }; toast('배포 기준을 정했습니다 — 오늘부터 1주일, 선생님마다 확인할 때까지 알립니다'); renderAdmin(); render(); }
+      const pick = v => [...p.querySelectorAll('.rel-pick')].filter(x => x.value === v).map(x => x.dataset.id);
+      const nw = pick('new'), md = pick('mod');
+      if (!nw.length && !md.length && !confirm('「이번 배포」 에서 고른 활동이 없습니다 — 지금 앞에 바뀐 것은 모두 알리지 않게 됩니다. 계속할까요?')) return;
+      const rel = { at: new Date().toISOString(), new: nw, mod: md, by: me() };
+      try { await setDoc(doc(fbDb, 'saenggibu', 'rel'), rel); REL = rel; toast(`이번 배포로 알립니다 — NEW ${nw.length} · 수정 ${md.length}, 1주일 · 선생님마다 확인할 때까지`, 4000); renderAdmin(); render(); }
       catch (e) { toast('저장하지 못했습니다: ' + (e.message || e)); }
     };
     if ($('relOff')) $('relOff').onclick = async () => {
       if (!confirm('배포 기준을 끌까요? 바뀐 지 7일 안의 것만 알립니다.')) return;
-      try { await setDoc(doc(fbDb, 'saenggibu', 'rel'), { from: '', at: '', by: me() }); REL = null; toast('배포 기준을 껐습니다'); renderAdmin(); render(); }
+      try { await setDoc(doc(fbDb, 'saenggibu', 'rel'), { at: '', new: [], mod: [], by: me() }); REL = null; toast('배포 기준을 껐습니다'); renderAdmin(); render(); }
       catch (e) { toast('저장하지 못했습니다: ' + (e.message || e)); }
     };
     $('admDel').onclick = () => adminDelete(cks().filter(c => c.checked).map(c => c.dataset.id), raw);
