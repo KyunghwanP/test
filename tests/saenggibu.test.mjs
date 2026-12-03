@@ -164,7 +164,7 @@ const FILE2 = await xlsxFile('sgb-5.xlsx', { dropOfficers: true, robotText: '로
 // ── 1. 해석 (페이지의 순수 함수 블록을 그대로) ──
 console.log('\n[해석]');
 const code = HTML.match(/<script id="sgbParser">([\s\S]*?)<\/script>/)[1];
-const P = new Function(code + ';return { sgbParseBook, sgbBuildDocs, sgbBookToSheets, sgbSheetInfo, sgbCompare, sgbMerge, sgbFormOf, sgbExportPlan, sgbRowHeight, sgbVolunteerRows, sgbMismatches, sgbOddSheets, sgbActKey, sgbStamp, sgbLookalikes, sgbApplyFix, sgbFresh, sgbRosterView, sgbMisFor, sgbAreaTags, sgbNeisBytes, sgbNeisLimit, sgbDiff, sgbUsed, sgbRowEdit, sgbApplyRowFix, sgbRowFixUpload, sgbRowSig, sgbActRecount, sgbRowUpd, sgbRowUpdUpload, sgbFreshRow, sgbHomeAt, sgbHomeActs, sgbHomeStus, sgbXlGroup, SGB_XL_GROUPS, sgbEff, sgbRelKind, sgbStuChip, sgbClassChip, sgbFreshRow, sgbRosterChip };')();
+const P = new Function(code + ';return { sgbParseBook, sgbBuildDocs, sgbBookToSheets, sgbSheetInfo, sgbCompare, sgbMerge, sgbFormOf, sgbExportPlan, sgbRowHeight, sgbVolunteerRows, sgbMismatches, sgbOddSheets, sgbActKey, sgbStamp, sgbLookalikes, sgbApplyFix, sgbFresh, sgbRosterView, sgbMisFor, sgbAreaTags, sgbNeisBytes, sgbNeisLimit, sgbDiff, sgbUsed, sgbRowEdit, sgbApplyRowFix, sgbRowFixUpload, sgbRowSig, sgbActRecount, sgbRowUpd, sgbRowUpdUpload, sgbFreshRow, sgbHomeAt, sgbHomeActs, sgbHomeStus, sgbXlGroup, SGB_XL_GROUPS, sgbEff, sgbRelKind, sgbStuChip, sgbClassChip, sgbFreshRow, sgbRosterChip, sgbMovedNow };')();
 const wb1 = XLSX.read(fs.readFileSync(FILE1), { type: 'buffer' });
 const parsed = P.sgbParseBook(P.sgbBookToSheets(XLSX, wb1));
 const act = t => parsed.activities.find(a => a.sheet.includes(t));
@@ -308,7 +308,7 @@ const GONE = [{ grade: '2', name: '이보람', kind: '전출', date: '2026.05.10
 const mv = P.sgbMismatches(parsed.activities, parsed.actRows, ROSTER2, GONE);
 check('학적 변동 — 명렬에 없는 학번인데 떠난 학생 목록에 있으면 오류가 아니라 「학적 변동」(구분·날짜)',
   mv.filter(m => !m.moved).length === 1 && mv.some(m => m.moved && m.nm === '이보람' && m.kind === '전출' && m.date === '2026.05.10.'), mv);
-check('같은 학년에 그 이름이 아직 있으면 학적 변동으로 넘기지 않는다(동명이인일 수 있다)',
+check('같은 반에 그 이름이 아직 있으면 학적 변동으로 넘기지 않는다(번호만 잘못 적었을 수 있다)',
   !P.sgbMismatches(parsed.activities, parsed.actRows, ROSTER, GONE).some(m => m.moved));
 const reuse = [...ROSTER2, { grade: 2, room: 1, num: 1, name: '새학생' }];      // 떠난 자리에 다른 학생이 들어옴
 check('떠난 학생 번호를 다른 학생이 받았어도 학적 변동', P.sgbMismatches(parsed.activities, parsed.actRows, reuse, GONE).some(m => m.moved && m.nm === '이보람'));
@@ -317,6 +317,16 @@ const pm = P.sgbMismatches([{ id: 'q2', sheet: 'S' }], parenRows, ROSTER2, GONE)
 check('괄호 이름 — 「(이보람)」 도 떠난 학생 이보람으로 맞춘다', pm.some(m => m.moved && m.nm === '(이보람)' && m.kind === '전출'), pm);
 check('괄호 이름 — 떠난 학생 목록에 없어도 괄호면 학적 변동(정하늘)', pm.some(m => m.moved && m.nm === '(정하늘)'), pm);
 check('괄호 이름이라도 명렬의 같은 자리 이름과 같으면 문제없음(최다온 1-1-2)', !pm.some(m => m.nm === '(최다온)'), pm);
+{
+  // 신고(선생님 2026-12-03 「왜 자퇴 칩이 안 뜨지」): 자퇴한 학생의 번호는 편성표에서 비었는데, 같은 학년 다른 반에 이름이 같은 학생이 있었다
+  const twin = [...ROSTER2, { grade: 2, room: 9, num: 3, name: '이보람' }];
+  check('학적 변동 — 떠난 학생 목록에 있고 그 번호가 편성표에서 비었으면, 같은 학년에 같은 이름(다른 학생)이 있어도 학적 변동',
+    P.sgbMismatches(parsed.activities, parsed.actRows, twin, GONE).some(m => m.moved && m.nm === '이보람' && m.kind === '전출'));
+  const now = P.sgbMovedNow(twin, GONE, { '2-1': [{ n: 1, nm: '이보람', k: 2 }, { n: 2, nm: '박지민', k: 1 }], '2-9': [{ n: 3, nm: '이보람', k: 1 }] });
+  check('— 올린 뒤에 떠났어도 지금 명렬로 다시 본다(읽기 없이 시트 명단으로): 떠난 자리만, 같은 이름의 다른 학생은 아님',
+    now.get('2-1-1|이보람')?.kind === '전출' && !now.has('2-9-3|이보람') && now.size === 1, [...now.keys()]);
+  check('— 떠난 학생 목록이 없으면 아무것도 안 붙인다', P.sgbMovedNow(twin, [], { '2-1': [{ n: 1, nm: '이보람' }] }).size === 0);
+}
 check('명렬이 없으면 시트끼리 — 같은 학번에 적은 쪽 이름을 짚는다', selfOnly.length === 1 && selfOnly[0].nm === '나' && selfOnly[0].why === '시트마다 이름이 다름', selfOnly);
 
 // ── 2-2. 원본 양식 뜨기 ──
@@ -2531,6 +2541,32 @@ STORE = STORE_B;
   check('명단에 「전출」 꼬리표', (await p.textContent('#stus .stu.gone')).includes('전출'));
   check('오류 없음(학적 변동)', p.errors.length === 0, p.errors);
   await p.context().close();
+  STORE = saved;
+}
+// 3-4c 올린 뒤에 떠난 학생 — 올릴 때는 편성표에 있었다(meta.mismatch 에 학적 변동이 없다). 그 뒤 편성표에서 빠지고 떠난 학생 목록에 들면
+// 명단 · 활동별 카드에 꼬리표(선생님 2026-12-03 「왜 자퇴 칩이 안 뜨지」 — 같은 학년 다른 반에 이름이 같은 학생도 있었다)
+{
+  const saved = STORE;
+  STORE = { 'students/main': { students: ROSTER } };
+  const p = await openAs(ADMIN);
+  await p.waitForSelector('#upBtn');
+  await p.setInputFiles('#upFile', FILE1);
+  await p.waitForSelector('#upGo');
+  await p.click('#upGo');
+  await p.waitForFunction(() => document.getElementById('upPanel').textContent.includes('올렸습니다'));
+  await keep(p);
+  await p.context().close();
+  check('— (준비) 올릴 때는 학적 변동이 없다', !(STORE['saenggibu/meta'].mismatch || []).some(m => m.moved));
+  STORE['students/main'] = { students: [...ROSTER2, { grade: 2, room: 9, num: 3, name: '이보람' }] };
+  STORE['students/changed'] = { students: [{ ...GONE[0], kind: '자퇴', date: '2026.11.27.' }] };
+  const q = await openAs(KIM);
+  await q.waitForSelector('#stus .stu');
+  await q.click('.cls-pc .cl-grade[data-g="2"]').catch(() => {});
+  await q.click('.cls-pc .cl-item[data-k="2-1"]');
+  await q.waitForFunction(() => document.querySelector('.roster-head').textContent.includes('2학년 1반'));
+  check('올린 뒤에 떠난 학생 — 명단에 「자퇴」 꼬리표(지금 명렬로)', (await q.textContent('#stus .stu.gone').catch(() => '')).includes('자퇴'));
+  check('오류 없음(올린 뒤에 떠난 학생)', q.errors.length === 0, q.errors);
+  await q.context().close();
   STORE = saved;
 }
 

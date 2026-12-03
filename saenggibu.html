@@ -1528,7 +1528,10 @@ function sgbMismatches(activities, actRows, roster, changed = []){
       const left = gone.get(`${r.g}|${nn(r.nm)}`);
       const stillHere = (byName.get(nn(r.nm)) || []).some(k => k.split('-')[0] === String(r.g));
       // 떠난 학생 목록에 있거나, 이름이 괄호에 싸여 있으면(떠난 학생 표시) — 그 학년 명렬에 그 이름이 더 없을 때
-      if ((exp == null || nn(exp) !== nn(r.nm)) && (left || paren(r.nm)) && !stillHere){
+      // 떠난 학생 목록에 있고 그 번호가 편성표에서 비었으면 — 같은 학년 다른 반에 이름이 같은 학생이 있어도 학적 변동(선생님 2026-12-03 「왜 자퇴 칩이 안 뜨지」).
+      // 같은 반에 그 이름이 있으면 번호만 잘못 적었을 수 있어 그대로 확인 필요
+      const sameRoom = (byName.get(nn(r.nm)) || []).some(k => k.startsWith(`${r.g}-${r.c}-`));
+      if ((exp == null || nn(exp) !== nn(r.nm)) && ((left || paren(r.nm)) && !stillHere || left && exp == null && !sameRoom)){
         out.push({ ...base, expect: exp || '', why: '학적 변동', moved: true, kind: left?.kind || '', date: left?.date || '' });
         return;
       }
@@ -1546,6 +1549,18 @@ function sgbMismatches(activities, actRows, roster, changed = []){
     });
   }
   return out.slice(0, 1000);
+}
+
+// 지금 명렬로 다시 본 학적 변동 — 학적 변동은 올릴 때 한 번 셈(meta.mismatch)이라, 그 뒤에 편성표·떠난 학생 목록이 바뀌면 꼬리표가 없다
+// (선생님 2026-12-03 「왜 자퇴 칩이 안 뜨지」 — 자퇴 처리가 마지막 올리기보다 늦었다). 시트 명단(meta.roster)만 다시 맞대 본다 — 읽기 없이.
+// 돌려주는 값: Map(「학년-반-번호|이름(띄어쓰기 뺌)」 → { moved, kind, date … })
+function sgbMovedNow(book, changed, sheetRoster){
+  const out = new Map();
+  if (!(book || []).length || !(changed || []).length) return out;
+  const rows = [];
+  for (const [k, list] of Object.entries(sheetRoster || {})){ const [g, c] = k.split('-').map(Number); for (const r of list || []) rows.push({ g, c, n: parseInt(r.n, 10), nm: r.nm || '' }); }
+  for (const m of sgbMismatches([{ id: '', sheet: '' }], new Map([['', rows]]), book, changed)) if (m.moved) out.set(`${m.g}-${m.c}-${m.n}|${String(m.nm || '').replace(/\s+/g, '')}`, m);
+  return out;
 }
 
 // 학생별 명단 — 학교 명렬(편성표를 올리면 students/main: grade·room·num·name)이 기준.
@@ -2950,6 +2965,7 @@ let ACT_ONLY = null;                          // 활동별: 안내판의 「바�
 let CHK_MINE = false;                         // 확인 필요: 내가 올린 활동의 줄만
 
 let META = null;
+let GONE = [];          // 떠난 학생(편성표 → students/changed) — 올린 뒤에 떠난 학생에게도 학적 변동 꼬리표(movedSet)
 let BOOK = [];          // 학교 명렬(편성표 → students/main) — 학생별 명단의 기준. 페이지를 열 때 한 번 읽는다
 const stuCache = new Map(), actCache = new Map();
 const actById = id => (META?.activities || []).find(a => a.id === id);
@@ -3205,11 +3221,16 @@ function itemCard(a, it, { who = null, mis = null, to = false, edit = false, key
 
 // ── 학생별: 반 | 명단 | 상세 ──
 // 학적 변동(전출·자퇴)으로 분류된 학생 — 명단에 꼬리표. 키: 학년-반-번호|이름
+// 올릴 때 센 것(meta.mismatch)에 지금 명렬로 다시 본 것(sgbMovedNow — 그 뒤에 떠난 학생)을 더한다
+let _mv = null;
 function movedSet(){
-  const m = new Map();
+  if (_mv && _mv.meta === META && _mv.book === BOOK && _mv.gone === GONE) return _mv.m;
+  const m = sgbMovedNow(BOOK, GONE, META?.roster);
   for (const x of META?.mismatch || []) if (x.moved) m.set(`${x.g}-${x.c}-${x.n}|${String(x.nm || '').replace(/\s+/g, '')}`, x);
+  _mv = { meta: META, book: BOOK, gone: GONE, m };
   return m;
 }
+const movedOf = r => movedSet().get(`${r.g}-${r.c}-${r.n}|${String(r.nm || '').replace(/\s+/g, '')}`);
 const freshChip = f => f ? `<span class="fresh ${f}" title="최근 7일 안에 ${f === 'new' ? '새로 올라온 활동이 있습니다' : '내용이 바뀐 자료가 있습니다'}">${f === 'new' ? 'NEW' : '수정'}</span>` : '';
 // 반 칩 — 그 반 학생 가운데 NEW 가 하나라도 있으면 NEW, 아니면 수정
 const stuChipOf = (items, key) => sgbStuChip(items, actById, SEEN['@' + key], REL);
@@ -3614,7 +3635,7 @@ function volActTable(a, list, mm, edit = false){
   const body = list.map(r => {
     const vr = sgbVolunteerRows([r], () => a);
     if (!vr.length) return '';
-    const mis = mm.get(misKey(a.id, r));
+    const mis = movedOf(r) || mm.get(misKey(a.id, r));
     const hak = `${r.g}${String(r.c).padStart(2, '0')}${String(r.n).padStart(2, '0')}`;
     const tag = mis ? (mis.moved ? ` <span class="moved-tag">${esc(mis.kind || '학적 변동')}</span>`
       : ` <span class="mis" title="${esc(mis.why)}${mis.expect ? ' · 명렬: ' + esc(mis.expect) : ''}">⚠</span>`) : '';
@@ -3662,7 +3683,7 @@ async function renderActOut(){
     if (!list.length){ $('actRows').innerHTML = '<div class="empty">이 반에는 없습니다.</div>'; return; }
     const edit = fixMode();
     $('actRows').innerHTML = sgbIsVolunteer(a) ? volActTable(a, list, mm, edit)
-      : list.map(r => itemCard(a, r, { who: r, mis: mm.get(misKey(a.id, r)), edit })).join('');
+      : list.map(r => itemCard(a, r, { who: r, mis: movedOf(r) || mm.get(misKey(a.id, r)), edit })).join('');
   };
   // 관리자 — 줄 고치기(카드 머리 · 봉사 표의 이름 칸)
   $('actRows').addEventListener('click', e => {
@@ -5673,6 +5694,7 @@ onAuthStateChanged(fbAuth, async user => {
   catch (e) { $('body').innerHTML = `<div class="empty err">불러오지 못했습니다: ${esc(e.message || e)}</div>`; return; }
   if (EMBED) return renderEmbed();
   try { const b = await getDoc(doc(fbDb, 'students', 'main')); BOOK = b.exists() ? (b.data().students || []) : []; } catch (e) { BOOK = []; }
+  try { const c = await getDoc(doc(fbDb, 'students', 'changed')); GONE = c.exists() ? (c.data().students || []) : []; } catch (e) { GONE = []; }
   await loadRole();                             // 담임·관리자면 학생별에 「✏️ 작성」
   render();
   // 앱 안의 생기부 탭 — 다 떴다고 앱에 알린다(종합검색의 「✏️ 작성하러 가기」 가 그다음에 학생을 보낸다)
