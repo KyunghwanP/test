@@ -1067,6 +1067,14 @@ function sgbNeisBytes(s){
   for (const ch of String(s ?? '').replace(/\r\n?/g, '\n')){ const c = ch.codePointAt(0); n += c < 0x80 ? 1 : c < 0x10000 ? 3 : 4; }
   return n;
 }
+// 나이스 입력 — 「우리 반 생기부」 영역 탭의 글을 통합앱(오토핫키)으로 넘길 한 줄. 오토핫키는 JSON 을 못 읽어
+// 구분 문자로 잇는다(칸 US=\x1f, 줄 RS=\x1e). 머리: neis1·반(학년-반)·영역키·영역 이름·한도, 줄마다: 번호·이름·글.
+// 글 속 구분 문자는 지우고, 줄바꿈은 \n 하나로(나이스 엔터 1바이트와 같게).
+function sgbNeisMsg(ck, k, areaName, limit, rows){
+  const clean = v => String(v ?? '').replace(/[\x1e\x1f]/g, '').replace(/\r\n?/g, '\n');
+  const head = ['neis1', ck, k, areaName, limit].map(clean).join('\x1f');
+  return [head, ...rows.map(r => [r.n, r.nm, r.v].map(clean).join('\x1f'))].join('\x1e');
+}
 // 두 글의 차이 — 글자 단위(공통 앞뒤를 떼고 가운데만 LCS). [[0 같음 | -1 지움 | 1 넣음, 글], …].
 // 맞춤법 검사기에서 고친 글을 붙여 넣을 때 바뀐 곳을 보여 준다. 띄어쓰기만 바뀐 곳은 그대로 두고(할∨수∨있다),
 // 글자가 바뀐 곳 사이에 낀 한두 글자는 한 덩어리로 묶어 읽기 쉽게(되서 → 돼서)
@@ -4774,6 +4782,7 @@ function clsDraw(ck, list, at){
         <button type="button" class="btn sm" id="clsPrAll" title="학생마다 따로(${list.length}명)">🖨 학생마다 인쇄</button>
         <label class="drp-sw" title="양면으로 찍을 때 — 쪽 수가 홀수인 학생 뒤에 빈 쪽을 넣어, 학생마다 새 종이 앞면에서 시작합니다"><input type="checkbox" id="clsDup"${prDup() ? ' checked' : ''}> 양면 인쇄용</label>
         <button type="button" class="btn sm" id="clsXlsx" title="영역마다 시트 — 번호·이름·내용·바이트">📥 엑셀로 저장</button>
+        ${tab !== 'all' && neisOn() ? `<button type="button" class="btn sm" id="clsNeis" title="${DR_FULL[tab]} 글을 통합앱으로 넘겨 나이스에 넣습니다">⌨ 나이스 입력 시작</button>` : ''}
       </div>
     </div>
     <div class="seg" id="clsTabs"><button type="button" data-t="all"${tab === 'all' ? ' class="on"' : ''}>한눈에</button>${areas.map(([k, nm]) => `<button type="button" data-t="${k}"${tab === k ? ' class="on"' : ''}>${nm}</button>`).join('')}</div>
@@ -4788,6 +4797,7 @@ function clsDraw(ck, list, at){
     const cp = e.target.closest('[data-cpk]'); if (cp){ copyText(drCache.get(`${ck}-${cp.dataset.cpk}`)?.[st.clsTab] || ''); return; }
     if (e.target.closest('#clsPrArea')){ drPrintArea(ck, st.clsTab); return; }
     if (e.target.closest('#clsPrAll')){ drPrint('all', { ck, noH: !!st.hideHaeng }); return; }
+    if (e.target.closest('#clsNeis')){ neisSend(ck, st.clsTab, list); return; }
     if (e.target.closest('#clsXlsx')) drXlsx(ck);
   };
   page.onchange = e => {
@@ -4796,6 +4806,21 @@ function clsDraw(ck, list, at){
     if (e.target.id === 'clsG'){ st.clsK = cls.find(k => k.split('-')[0] === e.target.value) || st.clsK; save(); renderCls(); return; }
     if (e.target.id === 'clsC'){ st.clsK = e.target.value; save(); renderCls(); }
   };
+}
+// 나이스 입력 시작 — 통합앱(윈도 앱) 안에서, 앱이 이 컴퓨터에 켜 둔 것(window.__ynhsNeisOn)만 단추가 보인다.
+// 다른 선생님 앱·브라우저에는 안 보인다. 글은 바깥 창(index.html)을 거쳐 오토핫키로 간다(iframe 에는 chrome.webview 가 없다).
+function neisOn(){
+  try { return document.documentElement.classList.contains('in-app') && window.parent !== window && !!window.parent.__ynhsNeisOn; }
+  catch (e) { return false; }
+}
+function neisSend(ck, k, list){
+  const [, nm, t] = DR_AREAS.find(([x]) => x === k);
+  const rows = list.map(r => ({ n: r.n, nm: r.nm, v: drCache.get(`${ck}-${r.n}`)?.[k] || '' }));
+  const filled = rows.filter(r => r.v.trim()).length;
+  if (!filled){ toast(`${nm}에 쓴 글이 아직 없습니다`, 3000); return; }
+  try { parent.postMessage({ type: 'sgb-neis', msg: sgbNeisMsg(ck, k, nm, SGB_NEIS_LIMIT[t], rows) }, location.origin); }
+  catch (e) { toast('앱으로 보내지 못했습니다', 3000); return; }
+  toast(`${nm} ${filled}명 글을 앱으로 보냈습니다 — 뜨는 창을 확인해 주세요`, 4000);
 }
 // 영역 인쇄 — 반 전체를 한 표로(자율만, 진로만 …). 쪽이 넘어가면 제목·머리줄을 다시
 async function drPrintArea(ck, k){

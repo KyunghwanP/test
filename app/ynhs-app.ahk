@@ -30,6 +30,8 @@ WIDGET_EXE := A_ScriptDir "\위젯.exe"          ; 바탕화면 위젯(별도 �
 WIDGET_PREF := A_AppData "\YnhsApp\widget.on"  ; 위젯 켜짐 상태 기억(파일 존재=켜짐)
 GOTO_FILE := A_AppData "\YnhsApp\goto.txt"     ; 위젯 ↗앱이 적어두는 이동할 페이지
 gWidgetOn := false                             ; 위젯 '사용자 의도' 상태(체크 표시의 기준)
+NEIS_FLAG := A_AppData "\YnhsApp\neis.on"       ; 나이스 입력 켜짐(파일 있음 = 이 컴퓨터만 웹앱에 단추가 보임)
+gNeisJob := 0                                  ; 웹앱에서 받은 나이스 입력 거리(3단계에서 씀)
 
 ; 두 번째 인스턴스 → 기존 창 띄우기 신호 / 위젯 ↗앱 → 특정 페이지로 이동 신호 (시스템 전역 고유 메시지)
 MSG_SHOW := DllCall("RegisterWindowMessage", "str", "YNHS_APP_SHOW_v1", "uint")
@@ -103,6 +105,7 @@ try {
     try wvc.CoreWebView2.add_NavigationCompleted(OnNavDone)    ; 실패 시 자동 재시도
     wvc.CoreWebView2.Navigate(startPage != "" ? APP_URL "?goto=" startPage : APP_URL)
     try wvc.CoreWebView2.add_NewWindowRequested(OnNewWindow)   ; 새 창 → 기본 브라우저
+    try wvc.CoreWebView2.add_WebMessageReceived(OnAppWebMsg)   ; 웹앱 → 앱 신호(나이스 입력 시작)
     SetBounds()
 } catch as e {
     MsgBox("포털을 여는 데 실패했습니다.`n인터넷 연결을 확인한 뒤 다시 실행해 주세요.`n`n(" e.Message ")", "영남고", 0x30)
@@ -283,7 +286,86 @@ RefreshWidgetCheck() {
     }
     ; 알림 담당자 선출: 위젯 실행 중이면 위젯이 토스트로 띄우므로, 앱은 OS 알림을 양보한다.
     ;   웹앱(showAppNotify)이 읽는 플래그를 주기적으로 주입한다.
-    try wvc.CoreWebView2.ExecuteScriptAsync("window.__ynhsWidgetRunning=" (running ? "true" : "false"))
+    try wvc.CoreWebView2.ExecuteScriptAsync("window.__ynhsWidgetRunning=" (running ? "true" : "false")
+        . ";window.__ynhsNeisOn=" (FileExist(NEIS_FLAG) ? "true" : "false"))
+}
+
+; ── 나이스 입력: 웹앱 → 앱 신호 ──
+; 웹앱 「우리 반 생기부」 영역 탭의 「⌨ 나이스 입력 시작」 → index.html → chrome.webview.postMessage → 여기.
+; 형식(saenggibu.html 의 sgbNeisMsg): 칸은 Chr(31), 줄은 Chr(30).
+;   머리 "neis1"·반(학년-반)·영역키·영역 이름·한도, 줄마다 번호·이름·글.
+; 단추는 %AppData%\YnhsApp\neis.on 이 있는 컴퓨터에만 보인다(RefreshWidgetCheck 가 window.__ynhsNeisOn 을 넣는다).
+; 2단계: 받은 내용을 보여 주기만 한다. 나이스에는 아무것도 넣지 않는다.
+OnAppWebMsg(sender, args) {
+    global APP_URL
+    src := "", m := ""
+    try src := args.Source
+    origin := RegExReplace(APP_URL, "^(https://[^/]+/).*$", "$1")
+    if (SubStr(src, 1, StrLen(origin)) != origin)      ; 우리 웹앱이 보낸 것만
+        return
+    try m := args.TryGetWebMessageAsString()
+    if (SubStr(m, 1, 6) = "neis1" Chr(31))
+        SetTimer(NeisReceived.Bind(m), -1)             ; 웹뷰 이벤트 안에서 창을 띄우지 않는다
+}
+
+; 받은 글 → {grade, cls, area, areaName, limit, rows: [{n, nm, v}]} (모양이 틀리면 0)
+NeisParse(m) {
+    lines := StrSplit(m, Chr(30))
+    head := StrSplit(lines[1], Chr(31))
+    if (head.Length < 5 || head[1] != "neis1")
+        return 0
+    gc := StrSplit(head[2], "-")
+    job := {grade: gc[1], cls: gc.Length >= 2 ? gc[2] : "", area: head[3], areaName: head[4], limit: head[5], rows: []}
+    loop lines.Length - 1 {
+        f := StrSplit(lines[A_Index + 1], Chr(31))
+        if (f.Length < 3)
+            continue
+        job.rows.Push({n: f[1], nm: f[2], v: f[3]})
+    }
+    return job
+}
+
+; 나이스 바이트(웹앱 sgbNeisBytes 와 같게): ASCII 1, 그 밖 3, 이모지 같은 큰 글자 4, 줄바꿈 1
+NeisBytes(s) {
+    n := 0
+    s := StrReplace(StrReplace(s, "`r`n", "`n"), "`r", "`n")
+    loop parse s {
+        c := Ord(A_LoopField)
+        if (c >= 0xDC00 && c <= 0xDFFF)                ; 짝 글자 뒷반쪽은 앞에서 셌다
+            continue
+        n += c < 0x80 ? 1 : (c >= 0xD800 && c <= 0xDBFF) ? 4 : 3
+    }
+    return n
+}
+
+NeisReceived(m) {
+    global gNeisJob, main
+    job := NeisParse(m)
+    if !job {
+        MsgBox("나이스 입력 — 웹앱에서 받은 내용을 읽지 못했습니다.", "영남고", 0x30)
+        return
+    }
+    gNeisJob := job
+    filled := 0
+    for row in job.rows
+        if (Trim(row.v, " `t`r`n") != "")
+            filled++
+    w := Gui("+AlwaysOnTop +Owner" main.Hwnd, "나이스 입력 — 받은 내용 확인")
+    w.SetFont("s10", "Malgun Gothic")
+    w.Add("Text", "w600", job.grade "학년 " job.cls "반 · " job.areaName " · " job.rows.Length "명 중 글 있는 학생 " filled "명`n"
+        . "【2단계 시험】 웹앱의 글을 앱이 잘 받았는지만 봅니다. 나이스에는 아직 아무것도 넣지 않습니다.")
+    lv := w.Add("ListView", "w600 r16 Grid", ["번호", "이름", "바이트", "글 앞부분"])
+    for row in job.rows {
+        b := NeisBytes(row.v)
+        lv.Add(, row.n, row.nm, Trim(row.v, " `t`r`n") = "" ? "—" : b " / " job.limit
+            , SubStr(RegExReplace(row.v, "\s+", " "), 1, 30))
+    }
+    loop 4
+        lv.ModifyCol(A_Index, "AutoHdr")
+    w.Add("Button", "w100 Default", "닫기").OnEvent("Click", (*) => w.Destroy())
+    w.OnEvent("Close", (*) => w.Destroy())
+    w.OnEvent("Escape", (*) => w.Destroy())
+    w.Show()
 }
 
 ; 바탕화면에 '영남고' 바로가기 생성(로고 아이콘). 이미 있으면 건너뜀.
