@@ -4817,10 +4817,9 @@ function neisSend(ck, k, list){
   const [, nm, t] = DR_AREAS.find(([x]) => x === k);
   const rows = list.map(r => ({ n: r.n, nm: r.nm, v: drCache.get(`${ck}-${r.n}`)?.[k] || '' }));
   const filled = rows.filter(r => r.v.trim()).length;
-  if (!filled){ toast(`${nm}에 쓴 글이 아직 없습니다`, 3000); return; }
   try { parent.postMessage({ type: 'sgb-neis', msg: sgbNeisMsg(ck, k, nm, SGB_NEIS_LIMIT[t], rows) }, location.origin); }
   catch (e) { toast('앱으로 보내지 못했습니다', 3000); return; }
-  toast(`${nm} ${filled}명 글을 앱으로 보냈습니다 — 뜨는 창을 확인해 주세요`, 4000);
+  toast(`${nm} ${list.length}명(글 있는 학생 ${filled}명)을 앱으로 보냈습니다 — 뜨는 창을 확인해 주세요`, 4000);
 }
 // 영역 인쇄 — 반 전체를 한 표로(자율만, 진로만 …). 쪽이 넘어가면 제목·머리줄을 다시
 async function drPrintArea(ck, k){
