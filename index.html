@@ -6442,7 +6442,7 @@
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signInWithCredential, signOut, onAuthStateChanged, setPersistence, browserLocalPersistence, indexedDBLocalPersistence, inMemoryPersistence, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc as _fsSetDoc, addDoc as _fsAddDoc, getDocs, deleteDoc as _fsDeleteDoc, collection, onSnapshot, increment, runTransaction as _fsRunTransaction } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
+import { getFirestore, doc, getDoc, setDoc as _fsSetDoc, addDoc as _fsAddDoc, getDocs, deleteDoc as _fsDeleteDoc, collection, onSnapshot, increment, query, where, serverTimestamp, runTransaction as _fsRunTransaction } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyCrYCGksB-Nv8LNIv1kZc_a8d6bIL_5CvA",
@@ -6784,6 +6784,12 @@ function startConsultNotifyWatch(user, opts){
 // 직전 상태(댓글 수·완료자 목록)를 따로 들고 있다가 늘어난 만큼만 알림을 띄운다.
 let taskNotifyUnsubs = [];
 let taskNotifyState  = new Map();   // 'ownerUid/docId' → {c: 댓글수, dIds: [완료자 id]}
+function sharedTaskQuery(ownerUid, ids) {
+  const values = [...new Set(ids.filter(id => typeof id === 'string' && id))];
+  return values.length
+    ? query(collection(fbDb, 'tasks', ownerUid, 'items'), where('sharedWith', 'array-contains-any', values))
+    : null;
+}
 function startTaskNotifyWatch(user){
   taskNotifyUnsubs.forEach(u => { try{u();}catch(e){} });
   taskNotifyUnsubs = [];
@@ -6799,10 +6805,14 @@ function startTaskNotifyWatch(user){
 
   targets.forEach(ownerUid => {
     const isMine = (ownerUid === user.uid);
+    const source = isMine ? collection(fbDb, 'tasks', ownerUid, 'items') : sharedTaskQuery(ownerUid, myIds);
+    if (!source) return;
+    const watchStarted = Date.now();
     let firstSnap = true;  // 이 컬렉션의 첫 스냅샷은 기준선
-    const unsub = onSnapshot(collection(fbDb, 'tasks', ownerUid, 'items'), snap => {
+    const unsub = onSnapshot(source, snap => {
       const baseline = firstSnap; firstSnap = false;
       snap.docChanges().forEach(ch => {
+        if (ch.type === 'removed') return;
         const d = ch.doc.data();
         // 내 일정이면 '남에게 공유한 것'만, 남의 일정이면 '나에게 공유된 것'만 본다
         const relevant = isMine
@@ -6817,13 +6827,17 @@ function startTaskNotifyWatch(user){
         taskNotifyState.set(key, { c: cs.length, dIds });
         if(baseline) return;                       // 첫 스냅샷은 기준선만 잡고 조용히 지나감
 
-        if(ch.type === 'added'){
-          if(isMine) return;                       // 내가 방금 만든 일정은 알릴 필요 없음
+        if(ch.type === 'added' && !prev){
+          // 필터 쿼리는 기존 일정에 공유 대상이 추가돼도 added를 보낸다.
+          // 예전처럼 실제로 새로 만든 일정만 새 일정 알림을 보낸다.
+          const created = d.createdAt?.toMillis?.();
+          if(isMine || !Number.isFinite(created) || created < watchStarted ||
+             !(d.initialSharedWith || []).some(id => myIds.includes(id))) return;
           showAppNotify('공유된 업무 일정', d.title || '새 일정이 공유되었습니다',
             { type:'memo', id:'task:'+ch.doc.id, goto:'mytask' });
           return;
         }
-        if(ch.type !== 'modified' || !prev) return;
+        if((ch.type !== 'modified' && ch.type !== 'added') || !prev) return;
 
         // 새 댓글 — 내가 쓴 건 제외.
         // 각자 완료 일정이면 '내 몫을 아직 안 끝낸 사람'에게만 보낸다
@@ -22079,8 +22093,10 @@ async function loadMytasks() {
     ? [effMe?.email, effMe?.name].filter(Boolean)
     : [user.email, user.displayName, effMe?.name, effMe?.email].filter(Boolean);
   TEACHERS.filter(t => t.uid && t.uid !== myUid).forEach(teacher => {
+    const source = sharedTaskQuery(teacher.uid, myIdentifiers);
+    if (!source) return;
     const unsub = onSnapshot(
-      collection(fbDb, 'tasks', teacher.uid, 'items'),
+      source,
       snap => {
         const sharedTasks = snap.docs
           .map(d => ({ id: d.id, ownerUid: teacher.uid, ownerName: teacher.name, ...d.data() }))
@@ -23556,7 +23572,13 @@ async function saveMytask() {
     // 아니라 그 id 로 setDoc 한다 — addDoc 을 쓰면 id 가 하나 더 생겨,
     // 붙여넣은 그림이 아무 일정에도 안 딸린 자리에 남는다.
     const docId = mytaskEditId || _mytaskDocId || mytaskNewDocId();
-    await setDoc(doc(fbDb, 'tasks', user.uid, 'items', docId), data);
+    const ref = doc(fbDb, 'tasks', user.uid, 'items', docId);
+    if (mytaskEditId) {
+      // 생성 시각과 최초 공유 대상은 알림에서 사용하므로 기존 값을 보존한다.
+      await setDoc(ref, data, { mergeFields: Object.keys(data) });
+    } else {
+      await setDoc(ref, { ...data, createdAt: serverTimestamp(), initialSharedWith: [...data.sharedWith] });
+    }
 
     // 이제 무엇이 쓰이는지가 확정됐다. 넣었다 뺀 그림을 치운다.
     mytaskDropUnused(memoKeys);
