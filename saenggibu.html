@@ -440,7 +440,7 @@
   table.sch td:not(.long),table.sch th:not(.long){white-space:nowrap;}
   table.sch tr.sum td{background:var(--paper-soft);font-weight:800;}
   .sch-sum{font-size:14px;font-weight:800;color:var(--ink-soft);}
-  /* 봉사활동 줄 — 자율·자치활동(봉사활동)은 「봉사활동 누가기록」 에도 넣어야 한다: 주황 바탕 · 왼쪽 띠 · 「누가기록 입력」, 표 위에 설명 */
+  /* 봉사활동 줄 — 자율·자치활동(봉사활동)은 나이스 「자율·자치활동 누가기록」 탭에서 입력한다: 주황 바탕 · 왼쪽 띠 · 「누가기록 입력」, 표 위에 설명 */
   table.sch tr.vol td{background:#FFF1DC;}
   table.sch tr.vol td:first-child{box-shadow:inset 4px 0 0 #F79009;}
   table.sch tr.vol td.vh{color:#B54708;font-weight:900;}
@@ -3791,8 +3791,9 @@ function renderSch(){
   const cnt = k => sgbSchFilter(s, k).rows.length;
   // 글 칸(활동 영역·활동 내용)은 길이가 제각각이라 늘 왼쪽 정렬 — 위아래로 훑어 읽기 쉽게. 숫자·날짜 칸은 가운데
   const textCols = new Set((s.cols || []).map((c, j) => /활동(영역|내용)/.test(sgbNorm(c)) ? j : -1).filter(j => j >= 0));
-  // 봉사활동 줄 — 활동 영역에 「봉사」(자율·자치활동(봉사활동))가 있거나 봉사 시간 칸에 값이 있는 줄. 창체 시간과 함께
-  // 「봉사활동 누가기록」 에도 넣어야 해서 주황 바탕 · 「누가기록 입력」, 표 위에 건수·시간 설명(선생님 요청 2026-11-05)
+  // 봉사활동 줄 — 활동 영역에 「봉사」(자율·자치활동(봉사활동))가 있거나 봉사 시간 칸에 값이 있는 줄.
+  // 나이스 「자율·자치활동 누가기록」 탭에서 입력해야 해서 주황 바탕 · 「누가기록 입력」, 표 위에 건수·시간 설명(선생님 요청 2026-11-05).
+  // 처음에는 「봉사활동 누가기록」 에도 넣으라고 잘못 안내했다(선생님 2026-12-17 바로잡음 — 자율·자치활동 누가기록 탭).
   const colAt = name => (s.cols || []).findIndex(c => sgbNorm(c) === name);
   const areaJ = colAt('활동영역'), volJ = colAt('봉사'), hourJ = colAt('이수시간'), tagJ = areaJ >= 0 ? areaJ : colAt('활동내용');
   const cell = (r, j) => j >= 0 ? String((r.v || [])[j] ?? '').trim() : '';
@@ -3811,7 +3812,7 @@ function renderSch(){
       ${s.path ? `<details><summary>입력 경로·안내 보기</summary><div class="txt">${esc(s.path)}</div></details>` : ''}
       ${noteHtml(s)}
       ${vols.length ? `<div class="sch-vol-note"><b>봉사활동 ${vols.length}건 · ${volH}시간</b><span>주황 줄은 자율·자치활동 시간에 한 봉사활동입니다 —
-        나이스 「봉사활동 누가기록」에도 입력해 주세요${volJ >= 0 ? '(시간은 「봉사」 칸)' : ''}.</span></div>` : ''}
+        나이스 「자율·자치활동 누가기록」 탭에서 입력해 주세요${volJ >= 0 ? '(시간은 「봉사」 칸)' : ''}.</span></div>` : ''}
       <div class="tblwrap"><table class="sch"><thead><tr>${(s.cols || []).map((c, j) => `<th${textCols.has(j) ? ' class="long"' : ''}>${esc(c)}</th>`).join('')}</tr></thead>
         <tbody>${rows.map(r => { const vol = isVol(r);
           return `<tr${vol ? ' class="vol"' : ''}>${(r.v || []).map((v, j) => `<td${textCols.has(j) ? ' class="long"' : vol && j === volJ ? ' class="vh"' : ''}>${esc(v)}${vol && j === tagJ
