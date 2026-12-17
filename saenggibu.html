@@ -5260,7 +5260,7 @@ async function previewFile(f){
   }
 }
 
-// ── 엑셀로 받기 (관리자) ── 활동 문서를 전부 읽어(조각 수만큼) 원본 양식에 채워 한 파일로
+// ── 엑셀로 받기 (교사 전체 — 2026-12-17 부터, 그 전에는 관리자만) ── 활동 문서를 전부 읽어(조각 수만큼) 원본 양식에 채워 한 파일로
 async function buildWorkbook(EJ, plan){
   const wb = new EJ.Workbook();
   wb.creator = '영남고 교사 대시보드';
@@ -5711,8 +5711,9 @@ onAuthStateChanged(fbAuth, async user => {
   gate.style.display = 'none';
   $('upBtn').style.display = '';                 // 부서·교과가 바로 올린다(모든 교사)
   $('formDl').style.display = '';
-  // 전교생 문안이 한 파일에 담긴다 — 받기는 지금은 관리자만
-  $('dlBtn').style.display = isAdmin() ? '' : 'none';
+  // 엑셀로 받기 — 전 교직원(선생님 2026-12-17 「엑셀로 받기는 전 교직원한테 공개」. 그 전에는 관리자만). 전교생 문안이 한 파일에
+  // 담기지만 읽기 권한은 원래 교사 전체다(firestore.rules 의 saenggibu*). 폰·태블릿·개인별 조회에서는 올리기 단추와 함께 감춘다(.top .admin)
+  $('dlBtn').style.display = '';
   $('admBtn').style.display = isAdmin() ? '' : 'none';
   $('fixModeBtn').style.display = isAdmin() ? '' : 'none';
   try { await loadMeta(); }

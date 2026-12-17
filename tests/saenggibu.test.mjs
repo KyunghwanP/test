@@ -1705,12 +1705,30 @@ STORE = { 'students/main': { students: [...ROSTER, { grade: 1, room: 1, num: 3, 
   await p.context().close();
 }
 
-// 3-3 다른 선생님 — 보고, 올릴 수도 있다(받기·관리는 관리자만)
+// 3-3 다른 선생님 — 보고, 올리고, 엑셀로도 받는다(선생님 2026-12-17 「엑셀로 받기는 전 교직원한테 공개」 — 그 전에는 받기가 관리자만).
+// 관리 · 고치기 모드는 그대로 관리자만
 {
   const p = await openAs(KIM, { width: 390 });
   await p.waitForSelector('#stus .stu');
-  check('다른 교사 — 자료가 보이고 올리기 단추도 있다(부서가 바로 올린다), 엑셀로 받기는 없다',
-    await p.isVisible('#upBtn') && !(await p.isVisible('#dlBtn')));
+  const canDl = await p.isVisible('#dlBtn');
+  check('다른 교사 — 자료가 보이고 올리기 단추도 있다(부서가 바로 올린다), 엑셀로 받기도 있다(2026-12-17 전 교직원 공개)',
+    await p.isVisible('#upBtn') && canDl);
+  check('— 관리 · 고치기 모드는 여전히 관리자만', !(await p.isVisible('#admBtn')) && !(await p.isVisible('#fixModeBtn')));
+  // 받은 파일이 관리자가 받은 것과 같다(같은 시트 · 같은 줄 수) — 읽기 권한은 원래 교사 전체다(firestore.rules 의 saenggibu*)
+  if (canDl){
+    const grabXl = async page => { const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#dlBtn')]);
+      const wb = new ExcelJS.Workbook(); await wb.xlsx.readFile(await dl.path());
+      return { name: await page.evaluate(() => window.__dlName), sheets: wb.worksheets.map(w => [w.name, w.actualRowCount]) }; };
+    const mine = await grabXl(p);
+    const ad = await openAs(ADMIN);
+    await ad.waitForSelector('#dlBtn');
+    const theirs = await grabXl(ad);
+    await ad.context().close();
+    check('— 다른 교사가 받은 파일: 이름 · 목차가 맨 앞 · 관리자가 받은 것과 같은 시트와 줄 수', /^학교생활기록부 기재 보조자료_\d{4}-\d{2}-\d{2}\.xlsx$/.test(mine.name)
+      && mine.sheets[0]?.[0] === '목차' && mine.sheets.length > 1 && mine.sheets.some(([, n]) => n > 5)
+      && JSON.stringify(mine.sheets) === JSON.stringify(theirs.sheets), { mine, theirs });
+    check('— 받는 동안 오류 없음', p.errors.length === 0, p.errors);
+  } else check('— 다른 교사가 받은 파일: 이름 · 목차가 맨 앞 · 관리자가 받은 것과 같은 시트와 줄 수', false, '「엑셀로 받기」 단추가 없다');
   check('폰 폭에서 가로로 넘치지 않는다', await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
   // 폰 — 학년 탭 → 반 격자 → 학생 큰 단추 → 상세만, ◀ ▶ 로 넘기고 ← 로 돌아오기
   check('폰: 명단은 한 줄에 한 명(번호 차례대로 위에서 아래로)', await p.evaluate(() => { const b = [...document.querySelectorAll('#stus .stu')];
