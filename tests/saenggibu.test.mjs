@@ -164,7 +164,7 @@ const FILE2 = await xlsxFile('sgb-5.xlsx', { dropOfficers: true, robotText: '로
 // ── 1. 해석 (페이지의 순수 함수 블록을 그대로) ──
 console.log('\n[해석]');
 const code = HTML.match(/<script id="sgbParser">([\s\S]*?)<\/script>/)[1];
-const P = new Function(code + ';return { sgbParseBook, sgbBuildDocs, sgbBookToSheets, sgbSheetInfo, sgbCompare, sgbMerge, sgbFormOf, sgbExportPlan, sgbRowHeight, sgbVolunteerRows, sgbMismatches, sgbOddSheets, sgbActKey, sgbStamp, sgbLookalikes, sgbApplyFix, sgbFresh, sgbRosterView, sgbMisFor, sgbAreaTags, sgbNeisBytes, sgbNeisLimit, sgbDiff, sgbUsed, sgbRowEdit, sgbApplyRowFix, sgbRowFixUpload, sgbRowSig, sgbActRecount, sgbRowUpd, sgbRowUpdUpload, sgbFreshRow, sgbHomeAt, sgbHomeActs, sgbHomeStus, sgbXlGroup, SGB_XL_GROUPS, sgbEff, sgbRelKind, sgbStuChip, sgbClassChip, sgbFreshRow, sgbRosterChip, sgbMovedNow };')();
+const P = new Function(code + ';return { sgbParseBook, sgbBuildDocs, sgbBookToSheets, sgbSheetInfo, sgbCompare, sgbMerge, sgbFormOf, sgbExportPlan, sgbRowHeight, sgbVolunteerRows, sgbMismatches, sgbOddSheets, sgbActKey, sgbStamp, sgbLookalikes, sgbApplyFix, sgbFresh, sgbRosterView, sgbMisFor, sgbAreaTags, sgbNeisBytes, sgbNeisLimit, sgbDiff, sgbUsed, sgbRowEdit, sgbApplyRowFix, sgbRowFixUpload, sgbRowSig, sgbActRecount, sgbRowUpd, sgbRowUpdUpload, sgbFreshRow, sgbHomeAt, sgbHomeActs, sgbHomeStus, sgbXlGroup, SGB_XL_GROUPS, sgbEff, sgbRelKind, sgbStuChip, sgbClassChip, sgbFreshRow, sgbRosterChip, sgbMovedNow, sgbSeenAt };')();
 const wb1 = XLSX.read(fs.readFileSync(FILE1), { type: 'buffer' });
 const parsed = P.sgbParseBook(P.sgbBookToSheets(XLSX, wb1));
 const act = t => parsed.activities.find(a => a.sheet.includes(t));
@@ -949,6 +949,32 @@ console.log('\n[추가·수정 꼬리표]');
   check('— 7일이 지나고 이미 봤으면 안 보인다', F({ id: 'a', since: d(10), upd: d(10) }, { a: d(10) }, now) === '');
   check('— 본 뒤에 다시 바뀌었으면 다시 보인다(수정)', F({ id: 'a', since: d(30), upd: d(9) }, { a: d(20) }, now) === 'mod');
   check('날짜가 없는 옛 기록은 꼬리표 없음', F({ id: 'a' }, {}, now) === '');
+}
+
+// ── 2-3e. 「본 것」 은 본 날의 다음 날부터 친다 ── 선생님 2026-12-17 「NEW 칩이 보자마자 꺼지지 말고 확인한 날 다음 날 꺼지게 —
+// 하나를 누르고 실수로 다른 학생을 누르면 사라져서 불편」. 날짜는 이 기기의 날짜(자정)로 가른다 — 어느 시간대에서 돌려도 같게 지역 시각으로 만든다
+console.log('\n[본 날의 다음 날부터 빠진다]');
+{
+  const at = (dd, h, mi = 0) => new Date(2026, 11, dd, h, mi), iso = x => x.toISOString();   // 12월 dd일 h시(이 기기 시각)
+  const now = at(17, 14).getTime();
+  const today = iso(at(17, 9)), justNow = iso(at(17, 13, 59)), midnight = iso(at(17, 0)), yest = iso(at(16, 23, 59));
+  check('sgbSeenAt — 오늘 본 것은 아직 안 본 것(0), 어제까지 본 것은 그때', P.sgbSeenAt(today, now) === 0 && P.sgbSeenAt(justNow, now) === 0
+    && P.sgbSeenAt(midnight, now) === 0 && P.sgbSeenAt(yest, now) === Date.parse(yest) && P.sgbSeenAt('', now) === 0 && P.sgbSeenAt(undefined, now) === 0);
+  // 10일 전에 배포한 NEW · 수정 — 1주일이 지나 「확인할 때까지」 로 남아 있는 칩
+  const rel = { at: iso(at(7, 8)), new: ['n1'], mod: ['m1'], stu: { '1-1-1': 'new' } };
+  const N = { id: 'n1', since: iso(at(1, 9)), upd: iso(at(1, 9)) }, M = { id: 'm1', since: iso(new Date(2026, 9, 1)), upd: iso(at(1, 9)) };
+  const of = id => ({ n1: N, m1: M })[id];
+  check('명단 칩 — 오늘 그 학생을 열어 봤어도 오늘은 그대로, 어제 열어 봤으면 없음',
+    P.sgbStuChip([{ a: 'n1' }], of, today, rel, now) === 'new' && P.sgbStuChip([{ a: 'n1' }], of, justNow, rel, now) === 'new'
+    && P.sgbStuChip([{ a: 'n1' }], of, yest, rel, now) === '' && P.sgbRosterChip({}, '1-1-1', today, rel, now) === 'new' && P.sgbRosterChip({}, '1-1-1', yest, rel, now) === '');
+  check('학생 화면의 줄(NEW · 수정) — 오늘 봤으면 오늘은 그대로, 어제 봤으면 없음',
+    P.sgbFreshRow(N, { a: 'n1' }, '1-1-1', { 'n1@1-1-1': today }, now, rel) === 'new' && P.sgbFreshRow(N, { a: 'n1' }, '1-1-1', { 'n1@1-1-1': yest }, now, rel) === ''
+    && P.sgbFreshRow(M, { a: 'm1' }, '1-1-1', { 'm1@1-1-1': today }, now, rel) === 'mod' && P.sgbFreshRow(M, { a: 'm1' }, '1-1-1', { 'm1@1-1-1': yest }, now, rel) === '');
+  check('활동 꼬리표 — 오늘 봤으면(본 때 「id@at」 이 오늘) 그대로, 어제 봤으면 없음, 본 때가 없는 옛 표시는 본 것으로',
+    P.sgbFresh(N, { n1: N.upd, 'n1@at': today }, now, rel) === 'new' && P.sgbFresh(N, { n1: N.upd, 'n1@at': yest }, now, rel) === ''
+    && P.sgbFresh(N, { n1: N.upd }, now, rel) === '');
+  check('반 칩도 같은 기준', P.sgbClassChip('1-1', [{ ...N, byClass: { '1-1': 2 } }], today, rel, now) === 'new'
+    && P.sgbClassChip('1-1', [{ ...N, byClass: { '1-1': 2 } }], yest, rel, now) === '');
 }
 
 // ── 2-4. 표준 양식 ── 부서에 나눠 줄 빈 양식(tests/make-saenggibu-template.mjs). 앱이 그대로 읽어야 하고,
@@ -2087,8 +2113,22 @@ const adminDone = (p, word) => p.waitForFunction(w => { const a = document.getEl
   await p.click('#views [data-view="stu"]');
   await p.click('#views [data-view="act"]');
   await p.waitForSelector('#acts .act');
-  check('— 다시 그리면 8일 지난 그 활동은 꼬리표가 빠진다(본 것으로)', (await tagOf(off.id)) === '');
+  // 예전에는 본 것이 바로 빠졌다 — 「본 것」 은 본 날의 다음 날부터 친다(선생님 2026-12-17 「보자마자 꺼지지 말고 확인한 날 다음 날 꺼지게」)
+  check('— 다시 그려도 8일 지난 그 활동의 꼬리표는 그날은 그대로', (await tagOf(off.id)) === '수정');
   check('— 7일 안의 것은 봤어도 그대로', (await tagOf(rbId)) === '수정');
+  {
+    // 다음 날(가짜 시계) — 이 기기의 기억(sgbSeen)을 그대로 들고 하루 뒤에 열면 빠진다
+    const seen = await p.evaluate(() => localStorage.getItem('sgbSeen'));
+    const p2 = await openAs(KIM);
+    await p2.evaluate(v => localStorage.setItem('sgbSeen', v), seen);
+    await p2.context().clock.setFixedTime(new Date(Date.now() + 864e5));
+    await p2.reload();
+    await skipHome(p2);
+    await p2.click('#views [data-view="act"]');
+    await p2.waitForSelector('#acts .act');
+    check('— 다음 날 열면 그 꼬리표가 빠진다(어제 본 것)', (await txt(p2, `#acts .act[data-id="${off.id}"] .fresh`)) === '', await txt(p2, `#acts .act[data-id="${off.id}"] .fresh`));
+    await p2.context().close();
+  }
   await p.click('#views [data-view="stu"]');
   await p.click('.cls-pc .cl-item[data-k="1-1"]');
   await p.click('#stus .stu[data-n="1"]');
@@ -2291,7 +2331,7 @@ const adminDone = (p, word) => p.waitForFunction(w => { const a = document.getEl
     // 이번 배포(선생님 2026-12-02) — 관리 표의 「이번 배포」 칸에서 고르고 「지금 배포로 알리기」 → saenggibu/rel, 활동 목록에 NEW · 수정
     await ad.click('#admBtn');
     await ad.waitForSelector('#relBox');
-    check('관리 — 「📣 이번 배포」, 처음엔 기준 없음, 표에 활동마다 「이번 배포」 칸(— · NEW · 수정)', (await txt(ad, '#relBox')).includes('기준이 없습니다')
+    check('관리 — 「📣 이번 배포」, 처음엔 기준 없음(「평소에는 이대로」 안내도 없음), 표에 활동마다 「이번 배포」 칸(— · NEW · 수정)', (await txt(ad, '#relBox')).includes('기준이 없습니다') && !(await ad.$('#relHelp'))
       && (await ad.$$('#admPanel select.rel-pick')).length === m.activities.length + (m.schedules || []).length);
     await ad.selectOption(`#admPanel select.rel-pick[data-id="${math.id}"]`, 'new');
     await ad.selectOption(`#admPanel select.rel-pick[data-id="${off.id}"]`, 'mod');
@@ -2301,6 +2341,8 @@ const adminDone = (p, word) => p.waitForFunction(w => { const a = document.getEl
     check('— 「지금 배포로 알리기」 → 배포한 때와 고른 활동(NEW · 수정), 그 활동의 학생 표(명단 칩용)를 남긴다', rel?.new?.join() === math.id && rel?.mod?.join() === off.id && !!rel?.at
       && rel?.stu?.['1-1-1'] === 'new' && Object.values(rel?.stu || {}).includes('mod')
       && (await txt(ad, '#relNow')).includes('NEW 1 · 수정 1'), rel);
+    check('— 기준이 켜져 있으면 「평소에는 이대로 두면 됩니다 · 올릴 때마다 누를 필요가 없습니다」 안내(선생님 2026-12-17 「올릴 때마다 해야 해? 이거 뭐고」)',
+      (await txt(ad, '#relHelp')).includes('평소에는 이대로') && (await txt(ad, '#relHelp')).includes('올릴 때마다 누를 필요가 없습니다'), await txt(ad, '#relHelp'));
     await ad.click('#admClose');
     await ad.click('#views [data-view="act"]');
     await ad.waitForSelector('#acts .act');
@@ -2347,6 +2389,114 @@ const adminDone = (p, word) => p.waitForFunction(w => { const a = document.getEl
     check('오류 없음(이번 배포 · 학생 화면)', ad.errors.length === 0, ad.errors);
   }
   await ad.context().close();
+  // ── NEW · 수정 칩은 본 날의 다음 날부터 빠진다 ── 신고(선생님 2026-12-17): 「하나를 누르고 실수로 다른 학생을 누르니까 사라져서 불편」.
+  // 1주일이 지나 「확인할 때까지」 로 남아 있는 칩은 그 학생을 여는 순간 꺼졌다 → 본 날에는 그대로 두고 다음 날부터 꺼지게. 다음 날은 가짜 시계로
+  {
+    const saved = STORE;
+    const S = JSON.parse(JSON.stringify(STORE)), mm = S['saenggibu/meta'];
+    const ago = n => new Date(Date.now() - n * 864e5).toISOString();
+    // 다른 소식이 섞이지 않게 — 모든 활동을 30일 전에 올린 것으로, 학생 줄의 바뀐 때(u) · 명단의 nw · md 는 지운다
+    for (const a of [...mm.activities, ...(mm.schedules || [])]){ a.since = ago(30); a.upd = ago(30); }
+    const inAct = {};                                // 활동 id → { 반: Set(번호) }
+    for (const k of Object.keys(S)) if (k.startsWith('saenggibuStu/')){
+      const [g, c, n] = k.split('/')[1].split('-');
+      for (const it of S[k].items || []){ delete it.u; const by = inAct[it.a] = inAct[it.a] || {}; (by[`${g}-${c}`] = by[`${g}-${c}`] || new Set()).add(+n); }
+    }
+    for (const ck of Object.keys(mm.roster || {})) for (const e of mm.roster[ck]){ delete e.nw; delete e.md; }
+    // 한 반에 학생이 셋 든(봉사 아닌) 활동 하나를 10일 전 배포의 NEW 로. 예시 자료에는 한 반에 둘뿐이라, 편성표에만 있고 자료가 없는
+    // 학생에게 같은 활동의 줄을 하나 지어 넣는다(학생 문서 · 명단)
+    let pk = null;
+    for (const a of mm.activities){
+      if (pk || (a.tags || []).includes('누')) continue;
+      for (const [ck, ns] of Object.entries(inAct[a.id] || {})){
+        if (pk || ns.size < 2) continue;
+        const [g, c] = ck.split('-'), src = S[`saenggibuStu/${ck}-${[...ns][0]}`], it = src.items.find(x => x.a === a.id);
+        for (const st of S['students/main']?.students || []){
+          if (ns.size >= 3) break;
+          if (String(st.grade) !== g || String(st.room) !== c || ns.has(+st.num)) continue;
+          S[`saenggibuStu/${ck}-${st.num}`] = { ...src, n: +st.num, nm: st.name, items: [{ ...it }] };
+          (mm.roster[ck] = mm.roster[ck] || []).push({ n: +st.num, nm: st.name, k: 1 });
+          ns.add(+st.num);
+        }
+        if (ns.size >= 3) pk = { a, ck, ns: [...ns].sort((x, y) => x - y) };
+      }
+    }
+    if (!pk) check('(본 날의 다음 날 검사 자료 — 한 반에 학생이 셋 넘게 든 활동이 있어야)', false, Object.keys(inAct).length);
+    else {
+      const { a, ck, ns } = pk, [A, B, C] = ns, id = a.id;
+      const stu = {};
+      for (const [k2, set] of Object.entries(inAct[id])) for (const n of set) stu[`${k2}-${n}`] = 'new';
+      S['saenggibu/rel'] = { at: ago(10), new: [id], mod: [], stu, by: ADMIN };
+      STORE = S;
+      const q = await openAs(KIM, { home: true });
+      await q.waitForSelector('#home');
+      // 안내판 — 「지난번」 = 12일 전(배포보다 앞)
+      await q.evaluate(([k, t]) => { localStorage.setItem('ynhs-sgb-visit:' + k, t); localStorage.removeItem('ynhs-sgb-visit:' + k + ':prev'); }, [KIM, ago(12)]);
+      await q.reload(); await q.waitForSelector('#home');
+      const homeNew = async () => !!(await q.$(`#hmActs .hm-item.new[data-act="${id}"] .hm-new`));
+      check('안내판 — 지난번(12일 전) 뒤에 배포한 활동은 NEW', await homeNew());
+      await q.reload(); await q.waitForSelector('#home');
+      check('— 같은 날 다시 열어도 NEW 그대로(예전에는 두 번째로 열면 사라졌다)', await homeNew());
+      // 학생별 — 그 반 명단
+      const toRoster = async () => {
+        if (await q.$('#home')) await q.click('#home [data-go="stu"]');
+        await q.click('#views [data-view="stu"]');
+        await q.waitForSelector(`#clsPane .cl-item[data-k="${ck}"]`);
+        await q.click(`#clsPane .cl-item[data-k="${ck}"]`);
+        await q.waitForSelector(`#stus .stu[data-n="${A}"]`);
+        await q.waitForTimeout(500);                 // 명단 칩 — 학생 문서를 읽은 뒤 다시 그린다
+      };
+      const chips = async () => { await q.waitForTimeout(300);
+        return q.$$eval('#stus .stu', bs => Object.fromEntries(bs.map(b => [b.dataset.n, b.querySelector('.fresh')?.textContent || '']))); };
+      const openStu = async n => { await q.click(`#stus .stu[data-n="${n}"]`);
+        await q.waitForFunction(n => document.querySelector('#stus .stu.on')?.dataset.n === String(n) && !!document.querySelector('#stuOut .card'), n, { timeout: 8000 }).catch(() => {}); };
+      const cardChip = () => txt(q, `#stuOut .card[data-a="${id}"] .card-h .fresh`);
+      await toRoster();
+      let c0 = await chips();
+      check(`명단(${ck}) — 10일 전에 배포한 NEW: 아직 안 본 학생 ${A} · ${B} · ${C}번 모두 NEW`, c0[A] === 'NEW' && c0[B] === 'NEW' && c0[C] === 'NEW', c0);
+      await openStu(A);
+      c0 = await chips();
+      check(`— ${A}번을 열어 봐도 그날은 이름 옆 NEW 가 그대로(예전에는 여는 순간 꺼졌다)`, c0[A] === 'NEW' && (await cardChip()) === 'NEW', [c0, await cardChip()]);
+      await openStu(B);                              // 실수로 다른 학생을 누름
+      c0 = await chips();
+      check(`— 실수로 ${B}번을 눌러도 ${A} · ${B}번 모두 NEW 그대로, ${C}번도 그대로`, c0[A] === 'NEW' && c0[B] === 'NEW' && c0[C] === 'NEW', c0);
+      await openStu(A);
+      check(`— ${A}번으로 돌아오면 학생 화면의 활동 카드 · 참여한 활동 목록에도 NEW 가 그대로`, (await cardChip()) === 'NEW'
+        && (await txt(q, `#sActs [data-go="${id}"] .fresh`)) === 'NEW', await cardChip());
+      const actChip = async () => { await q.click('#views [data-view="act"]'); await q.waitForSelector('#acts .act');
+        return q.$$eval('#acts .act', (bs, id) => bs.find(b => b.dataset.id === id)?.querySelector('.fresh')?.textContent || '', id); };
+      check('— 활동별 목록의 NEW 도 그날은 그대로', (await actChip()) === 'NEW');
+      const seenToday = await q.evaluate(() => JSON.parse(localStorage.getItem('sgbSeen') || '{}'));
+      check('— 본 때를 남긴다: 학생 화면을 연 때 · 본 줄 · 활동을 본 때', !!seenToday[`@${ck}-${A}`] && !!seenToday[`@${ck}-${B}`] && !seenToday[`@${ck}-${C}`]
+        && !!seenToday[`${id}@${ck}-${A}`] && !!seenToday[`${id}@at`] && seenToday[id] === a.upd, Object.keys(seenToday).filter(k => k.includes(id) || k.startsWith('@')));
+      // 다음 날 — 가짜 시계를 하루 뒤로
+      await q.context().clock.setFixedTime(new Date(Date.now() + 864e5));
+      await q.reload(); await q.waitForSelector('#home');
+      check('다음 날 — 안내판의 NEW 가 빠진다(어제 본 것)', !(await homeNew()));
+      await toRoster();
+      c0 = await chips();
+      check(`— 명단: 어제 본 ${A} · ${B}번은 꺼지고, 아직 안 본 ${C}번은 NEW 그대로`, c0[A] === '' && c0[B] === '' && c0[C] === 'NEW', c0);
+      await openStu(A);
+      check('— 학생 화면의 카드 · 활동별 목록의 NEW 도 꺼진다', (await cardChip()) === '' && (await actChip()) === '');
+      // 꺼진 뒤에 다시 열어 봐도 되살아나지 않는다(본 때를 오늘로 덮어쓰면 「오늘 본 것」 이 되어 다시 켜진다)
+      await q.reload(); await q.waitForSelector('#home');
+      await toRoster();
+      await openStu(A);
+      await q.reload(); await q.waitForSelector('#home');
+      await toRoster();
+      c0 = await chips();
+      check(`— 꺼진 학생(${A}번)을 다시 열어 봐도 되살아나지 않는다, ${C}번은 여전히 NEW`, c0[A] === '' && c0[C] === 'NEW', c0);
+      await openStu(A);
+      check(`— ${A}번 학생 화면의 카드 · 활동별 목록의 NEW 도 되살아나지 않는다`, (await cardChip()) === '' && (await actChip()) === '', await cardChip());
+      await toRoster();
+      await openStu(C);
+      c0 = await chips();
+      check(`— ${C}번을 처음 열어 본 날에는 ${C}번도 그대로 NEW`, c0[C] === 'NEW' && (await cardChip()) === 'NEW', c0);
+      check('오류 없음(본 날의 다음 날)', q.errors.length === 0, q.errors);
+      await q.context().close();
+    }
+    STORE = saved;
+  }
   // 폰 — 간단히: 새 소식 한 줄 + 이어서 보기 자리 + 시작 단추, 가로로 넘치지 않음
   const ph = await openAs(KIM, { home: true, mobile: true, width: 390 });
   await ph.waitForSelector('#home.phone');
