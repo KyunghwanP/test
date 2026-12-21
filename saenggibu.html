@@ -1950,7 +1950,9 @@ function sgbFixForm(form, a){
 }
 
 // 새로 들어온 시트 가운데 ⊙ 활동명이 짝 없는 기존 활동과 같은 것 — 이름을 바꿔 낸 새 판일 수 있다.
-// 학급 임원 시트에 '학생회 임원' 이 복사돼 온 실제 사례가 있어, 짐작만 하고 바꿀지는 묻는다(기본은 따로 추가).
+// 학급 임원 시트에 '학생회 임원' 이 복사돼 온 실제 사례가 있어, 짐작만 하고 어떻게 올릴지는 묻는다.
+// cands: 활동명이 같은 짝 없는 기존 활동 모두 — 1학기 · 2학기 실적처럼 같은 이름으로 따로 올려 둔 것이 있으면 여럿이다.
+// 어느 것과 맞댈지는 줄을 읽어 본 뒤 정한다(sgbLookPick). old 는 그 전의 어림(처음 것)
 function sgbLookalikes(cmp){
   const free = cmp.missing.filter(x => x.kind === 'act');
   const out = [], taken = new Set();
@@ -1958,9 +1960,20 @@ function sgbLookalikes(cmp){
     if (x.kind !== 'act') continue;
     const t = sgbNorm(x.cur.title);
     const m = t && free.find(y => !taken.has(y.old) && sgbNorm(y.old.title) === t);
-    if (m){ taken.add(m.old); out.push({ cur: x.cur, old: m.old }); }
+    if (m){ taken.add(m.old); out.push({ cur: x.cur, old: m.old, cands: free.filter(y => sgbNorm(y.old.title) === t).map(y => y.old) }); }
   }
   return out;
+}
+// 활동명이 같은 기존 활동이 여럿이면 가장 많이 겹치는(같은 줄이 가장 많은) 것과 맞댄다 — 처음 것하고만 맞대면, 2학기 실적을 고쳐 낸 파일이
+// 1학기 실적과 「같은 줄 0건」 으로 나와 또 따로 추가된다(2학기 줄이 두 번 · 봉사 시간도 두 번). 겹치는 것이 없으면 처음 것.
+// cands: [{ old, rows }](줄을 읽은 것만) → { old, rows, diff, n(후보 수) } | null
+function sgbLookPick(cur, curRows, cands){
+  let best = null;
+  for (const c of cands){
+    const diff = sgbLookDiff(c.old, c.rows, cur, curRows);
+    if (!best || diff.same > best.diff.same) best = { old: c.old, rows: c.rows, diff };
+  }
+  return best && { ...best, n: cands.length };
 }
 
 // 활동명이 같은 기존 활동(old)과 새 시트(cur)를 줄 단위로 맞댄다 — 올리는 사람이 「합치기 · 이걸로 교체 · 따로 추가」 를 건수를 보고 고르게
@@ -5265,6 +5278,7 @@ function lookHtml(l){
   return `<div class="look" data-look="${id}">
     <div class="look-h">${head}</div>
     <div class="look-n">기존 ${N(d.oldN)} · 이 파일 ${N(d.curN)}을 줄 단위로 맞대 봤습니다 — <b>같은 줄 ${N(d.same)}</b> · <b>이 파일에만 있는 줄 ${N(d.add)}</b> · <b>기존에만 있는 줄 ${N(d.gone)}</b></div>
+    ${l.nCands > 1 ? `<div class="d">같은 이름의 기존 활동이 ${l.nCands}개 있습니다 — 그 가운데 가장 많이 겹치는 것과 맞대 봤습니다. 나머지는 그대로 둡니다.</div>` : ''}
     ${d.cols === 'diff' ? `<div class="d">칸 구성이 다릅니다(공통 칸으로 맞대 봤습니다)${d.onlyOld.length ? ` — 기존에만 있는 칸: ${esc(d.onlyOld.join(' · '))}` : ''}${d.onlyCur.length ? ` — 이 파일에만 있는 칸: ${esc(d.onlyCur.join(' · '))}` : ''}</div>` : ''}
     ${opt('merge', '합치기', `기존 ${N(d.oldN)}은 그대로 두고, 이 파일에만 있는 ${N(d.add)}을 더합니다 → 모두 ${N(d.oldN + d.add)}. 같은 줄은 한 번만 남습니다.${d.pairs ? ' 고쳐 쓴 줄은 옛 줄과 고친 줄이 둘 다 남습니다.' : ''}`,
       pre === 'merge', d.cols === 'diff' ? '칸 구성이 달라 합칠 수 없습니다' : '')}
@@ -5309,10 +5323,17 @@ async function previewFile(f){
     const cmp = sgbCompare(oldMeta, parsed);
     const look = sgbLookalikes(cmp);
     // 활동명이 같은 기존 활동 — 그 활동의 줄을 읽어 줄 단위로 맞대 본다(같은 줄 · 이 파일에만 · 기존에만). 못 읽으면 건수 없이 묻는다
+    // 같은 이름의 기존 활동이 여럿이면 가장 많이 겹치는 것과(sgbLookPick) — 한 기존 활동은 한 시트하고만 짝짓는다
+    const lookTaken = new Set();
     for (const l of look){
       p.innerHTML = '기존 자료와 맞대 보는 중…';
-      try { l.oldRows = await sgbLoadRows(sgbIo(), l.old); l.diff = sgbLookDiff(l.old, l.oldRows, l.cur, parsed.actRows.get(l.cur.id) || []); }
-      catch (err) { l.err = err.message || String(err); }
+      const got = [];
+      for (const old of (l.cands || [l.old]).filter(o => !lookTaken.has(o))){
+        try { got.push({ old, rows: await sgbLoadRows(sgbIo(), old) }); } catch (err) { l.err = err.message || String(err); }
+      }
+      const best = sgbLookPick(l.cur, parsed.actRows.get(l.cur.id) || [], got);
+      if (best) Object.assign(l, { old: best.old, oldRows: best.rows, diff: best.diff, nCands: (l.cands || []).length });
+      lookTaken.add(l.old);
     }
     // 반·번호·이름 맞추기 — 학교 명렬(교사 읽기 가능)과. 못 읽으면 시트끼리.
     let roster = [], changed = [];

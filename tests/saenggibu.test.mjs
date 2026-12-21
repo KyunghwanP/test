@@ -174,6 +174,16 @@ const FILE_V3 = await oneSheet('vol-3.xlsx', [['2학기 봉사활동 내역 (3)'
   [2, 1, 1, 1, '김가람', '2026.09.15.', '2026.09.15.', 3, '급식 도우미'],
   [3, 1, 1, 2, '최다온', '2026.09.01.', '2026.09.01.', 2, '교내 환경 정화'],
   [4, 1, 1, 2, '최다온', '2026.10.20.', '2026.10.20.', 1, '도서관 정리']]]]);          // 기존 줄은 모두 그대로 + 새 줄 하나
+// 같은 이름의 활동이 둘(1학기 · 2학기 실적을 따로 올려 둔 뒤) — 2학기 것을 고쳐 시트 이름을 또 바꿔 낸 파일(선생님 2026-12-21 「따로 추가」 한 뒤의 일)
+const FILE_W2 = await oneSheet('vol-w2.xlsx', [['2학기 봉사활동 내역 (2)', [...volHead,
+  [1, 1, 1, 1, '김가람', '2026.10.31.', '2026.10.31.', 3, '생태 정화 활동'],
+  [2, 1, 1, 2, '최다온', '2026.10.31.', '2026.10.31.', 3, '생태 정화 활동'],
+  [3, 1, 1, 2, '최다온', '2026.11.20.', '2026.11.20.', 2, '도서관 정리']]]]);
+const FILE_W3 = await oneSheet('vol-w3.xlsx', [['2학기 봉사활동 내역 (3)', [...volHead,
+  [1, 1, 1, 1, '김가람', '2026.10.31.', '2026.10.31.', 3, '생태 정화 활동'],
+  [2, 1, 1, 2, '최다온', '2026.10.31.', '2026.10.31.', 3, '생태 정화 활동'],
+  [3, 1, 1, 2, '최다온', '2026.11.20.', '2026.11.20.', 4, '도서관 정리'],            // 고친 줄(2 → 4시간)
+  [4, 1, 1, 1, '김가람', '2026.12.01.', '2026.12.01.', 1, '급식 도우미']]]]);          // 새 줄
 // 파일 이름은 영문으로 — Playwright 가 괄호·한글이 섞인 이름은 조용히 못 넘긴다(파일 0개)
 const FILE1 = await xlsxFile('sgb-4.xlsx');
 const FILE2 = await xlsxFile('sgb-5.xlsx', { dropOfficers: true, robotText: '로봇 코딩 캠프에서 센서 제어를 익히고 발표함.' });
@@ -181,7 +191,7 @@ const FILE2 = await xlsxFile('sgb-5.xlsx', { dropOfficers: true, robotText: '로
 // ── 1. 해석 (페이지의 순수 함수 블록을 그대로) ──
 console.log('\n[해석]');
 const code = HTML.match(/<script id="sgbParser">([\s\S]*?)<\/script>/)[1];
-const P = new Function(code + ';return { sgbParseBook, sgbBuildDocs, sgbBookToSheets, sgbSheetInfo, sgbCompare, sgbMerge, sgbFormOf, sgbExportPlan, sgbRowHeight, sgbVolunteerRows, sgbMismatches, sgbOddSheets, sgbActKey, sgbStamp, sgbLookalikes, sgbApplyFix, sgbFresh, sgbRosterView, sgbMisFor, sgbAreaTags, sgbNeisBytes, sgbNeisLimit, sgbDiff, sgbUsed, sgbRowEdit, sgbApplyRowFix, sgbRowFixUpload, sgbRowSig, sgbActRecount, sgbRowUpd, sgbRowUpdUpload, sgbFreshRow, sgbHomeAt, sgbHomeActs, sgbHomeStus, sgbXlGroup, SGB_XL_GROUPS, sgbEff, sgbRelKind, sgbStuChip, sgbClassChip, sgbFreshRow, sgbRosterChip, sgbMovedNow, sgbSeenAt, sgbLookDiff, sgbLookMerge };')();
+const P = new Function(code + ';return { sgbParseBook, sgbBuildDocs, sgbBookToSheets, sgbSheetInfo, sgbCompare, sgbMerge, sgbFormOf, sgbExportPlan, sgbRowHeight, sgbVolunteerRows, sgbMismatches, sgbOddSheets, sgbActKey, sgbStamp, sgbLookalikes, sgbApplyFix, sgbFresh, sgbRosterView, sgbMisFor, sgbAreaTags, sgbNeisBytes, sgbNeisLimit, sgbDiff, sgbUsed, sgbRowEdit, sgbApplyRowFix, sgbRowFixUpload, sgbRowSig, sgbActRecount, sgbRowUpd, sgbRowUpdUpload, sgbFreshRow, sgbHomeAt, sgbHomeActs, sgbHomeStus, sgbXlGroup, SGB_XL_GROUPS, sgbEff, sgbRelKind, sgbStuChip, sgbClassChip, sgbFreshRow, sgbRosterChip, sgbMovedNow, sgbSeenAt, sgbLookDiff, sgbLookMerge, sgbLookPick };')();
 const wb1 = XLSX.read(fs.readFileSync(FILE1), { type: 'buffer' });
 const parsed = P.sgbParseBook(P.sgbBookToSheets(XLSX, wb1));
 const act = t => parsed.activities.find(a => a.sheet.includes(t));
@@ -758,6 +768,14 @@ console.log('\n[짝짓기 — 차수 없이]');
   const look = P.sgbLookalikes(c4);
   check('이름을 바꿔 낸 새 판 짐작 — ⊙ 활동명이 짝 없는 기존 활동과 같으면(학급 임원), 아니면 짐작 안 함(토론)',
     look.length === 1 && look[0].cur.sheet === '<자>생활(반 임원)' && look[0].old.sheet === '<자>생활(학급 임원)-2차', look);
+  {
+    // 같은 이름의 기존 활동이 둘(1학기 · 2학기 실적을 따로 올려 둔 경우) — 후보를 모두 돌려준다(어느 것과 맞댈지는 줄을 읽어 본 뒤 sgbLookPick)
+    const c5 = P.sgbCompare({ activities: [A('<누>창의(봉사)', '봉사활동 실적', 'a'), A('2학기 봉사활동 내역 (2)', '봉사활동 실적', 'b'), A('<자>교무(독서)', '독서', 'r')], schedules: [] },
+      { activities: [A('2학기 봉사활동 내역 (3)', '봉사활동 실적', 'x')], schedules: [] });
+    const l5 = P.sgbLookalikes(c5);
+    check('— 같은 이름의 기존 활동이 둘이면 후보가 둘(처음 것만 보지 않는다)', l5.length === 1 && l5[0].cands.length === 2
+      && l5[0].cands.map(o => o.sheet).join(' / ') === '<누>창의(봉사) / 2학기 봉사활동 내역 (2)' && l5[0].old === l5[0].cands[0], l5);
+  }
 }
 
 // ── 2-3c. 관리자가 앱에서 고친 값 ── 원본은 그대로 두고 fix 에. 다시 올려도 남고, 받기에도 들어간다.
@@ -987,6 +1005,16 @@ console.log('\n[같은 활동명 — 줄 맞대기 · 합치기]');
   check('줄 맞대기 — 같은 줄 2 · 이 파일에만 2(고친 줄 · 새 줄) · 기존에만 1, 그 가운데 같은 학생의 새 줄과 짝지어지는 것(고쳐 쓴 줄로 보임) 1',
     d.cols === 'same' && d.oldN === 3 && d.curN === 4 && d.same === 2 && d.add === 2 && d.gone === 1 && d.pairs === 1
     && d.addRows.map(r => r.x[2]).join() === '4,1' && d.goneRows.map(r => r.x[2]).join() === '3', d);
+  {
+    // 같은 이름의 기존 활동이 여럿이면 가장 많이 겹치는 것과 맞댄다 — 처음 것(1학기)하고만 맞대면 2학기 것을 고쳐 낸 파일이 「같은 줄 0건」 으로 나와 또 따로 추가된다
+    const sem1 = [R('s1', 1, 1, 1, '김가람', ['2026.05.30.', '2026.05.30.', '4', '1학기 활동'], 0)];
+    const pk = P.sgbLookPick(cur, curRows, [{ old: A('s1', EX), rows: sem1 }, { old, rows: oldRows }]);
+    check('같은 이름의 기존 활동이 둘 — 가장 많이 겹치는 것(같은 줄 2)을 고른다(처음 것은 같은 줄 0), 후보 수도 알려 준다',
+      pk.old === old && pk.rows === oldRows && pk.diff.same === 2 && pk.n === 2, pk && [pk.old.id, pk.diff.same, pk.n]);
+    const pk0 = P.sgbLookPick(cur, [R('cur', 2, 3, 4, '한새벽', ['2026.11.01.', '2026.11.01.', '2', '다른 활동'], 0)], [{ old: A('s1', EX), rows: sem1 }, { old, rows: oldRows }]);
+    check('— 어느 것과도 안 겹치면 처음 것(지금 차례 그대로)', pk0.old.id === 's1' && pk0.diff.same === 0, pk0 && pk0.old.id);
+    check('— 후보가 없으면(줄을 하나도 못 읽음) null', P.sgbLookPick(cur, curRows, []) === null);
+  }
   const d0 = P.sgbLookDiff(old, oldRows, cur, [R('cur', 2, 3, 4, '한새벽', ['2026.11.01.', '2026.11.01.', '2', '다른 활동'], 0)]);
   check('— 겹치는 줄이 없으면 같은 줄 0(이름만 같은 다른 자료)', d0.same === 0 && d0.add === 1 && d0.gone === 3 && d0.pairs === 0, d0);
   const dSup = P.sgbLookDiff(old, oldRows, cur, [...oldRows.map(r => ({ ...r, a: 'cur' })), R('cur', 1, 1, 2, '최다온', ['2026.10.20.', '2026.10.20.', '1', '도서관 정리'], 3)]);
@@ -2051,6 +2079,34 @@ console.log('\n[활동명이 같은 기존 활동 — 건수와 세 선택지]')
     const fs4 = await p.evaluate(() => window.__FS__);
     check('— 그대로 올리면 기존 활동에 1건만 더해진다(4건 · 같은 줄은 두 번 생기지 않는다)', fs4['saenggibu/meta'].activities.length === 1 && fs4['saenggibu/meta'].activities[0].count === 4
       && fs4['saenggibu/meta'].activities[0].id === oldAct.id && hoursOf(fs4, '1-1-1') === '2,3' && hoursOf(fs4, '1-1-2') === '2,1', fs4['saenggibu/meta'].activities.map(a => [a.sheet, a.count]));
+    await p.context().close();
+  }
+  {
+    // 같은 이름의 활동이 둘이 된 뒤 — 2학기 실적을 따로 추가해 두고, 그것을 고쳐 시트 이름을 또 바꿔 낸 파일을 올린다.
+    // 처음 것(1학기)하고만 맞대면 「같은 줄 0건 → 따로 추가」 가 골라져 2학기 줄이 두 번 올라간다 → 가장 많이 겹치는 것(2학기)과 맞댄다
+    const p0 = await open2(FILE_W2);
+    const box0 = (await p0.textContent('#upAdded')).replace(/\s+/g, ' ');
+    check('(준비) 2학기 실적 — 기존(1학기)과 겹치는 줄이 없어 「따로 추가」 가 골라져 있다', /같은 줄 0건/.test(box0) && await p0.isChecked('#upAdded input[type=radio][value="new"]'), box0);
+    await p0.click('#upGo'); await done(p0);
+    const two = await p0.evaluate(() => window.__FS__);
+    await p0.context().close();
+    check('(준비) 같은 이름의 활동이 둘(1학기 3건 · 2학기 3건)', two['saenggibu/meta'].activities.map(a => `${a.sheet}:${a.count}`).join(' / ') === '<누>창의(봉사실적):3 / 2학기 봉사활동 내역 (2):3',
+      two['saenggibu/meta'].activities.map(a => `${a.sheet}:${a.count}`));
+    STORE = JSON.parse(JSON.stringify(two));
+    const p = await openAs(LEE); await p.waitForSelector('#upBtn'); await upload(p, FILE_W3);
+    const box = (await p.textContent('#upAdded')).replace(/\s+/g, ' ');
+    check('같은 이름의 기존 활동이 둘 — 가장 많이 겹치는 것(2학기)과 맞댄다: 같은 줄 2 · 이 파일에만 2 · 기존에만 1, 후보가 둘이었다고 알려 준다',
+      box.includes('(2학기 봉사활동 내역 (2))와 활동명이 같습니다') && /같은 줄 2건/.test(box) && /이 파일에만 있는 줄 2건/.test(box) && /기존에만 있는 줄 1건/.test(box)
+      && /같은 이름의 기존 활동이 2개/.test(box), box);
+    check('— 「따로 추가」 가 미리 골라져 있지 않다(예전에는 1학기 것과 맞대어 같은 줄 0건 → 따로 추가)', !(await p.isChecked('#upAdded input[type=radio][value="new"]')));
+    check('— 다른 하나(1학기)는 「이 파일에 없는 기존 자료 1개 — 그대로 둡니다」 로', (await txt(p, '#upMissing')).includes('기존 자료 1개') && (await txt(p, '#upMissing')).includes('그대로 둡니다'), await txt(p, '#upMissing'));
+    await p.check('#upAdded input[type=radio][value="swap"]');
+    await p.click('#upGo'); await done(p);
+    const fs5 = await p.evaluate(() => window.__FS__), m5 = fs5['saenggibu/meta'];
+    check('— 「이걸로 교체」 하면 2학기 것만 갈아 끼운다: 1학기 3건은 그대로 · 2학기는 4건(고친 줄 4시간 · 새 줄), 활동은 여전히 둘',
+      m5.activities.map(a => `${a.sheet}:${a.count}`).join(' / ') === '<누>창의(봉사실적):3 / 2학기 봉사활동 내역 (3):4'
+      && hoursOf(fs5, '1-1-1') === '2,3,3,1' && hoursOf(fs5, '1-1-2') === '2,3,4', [m5.activities.map(a => `${a.sheet}:${a.count}`), hoursOf(fs5, '1-1-1'), hoursOf(fs5, '1-1-2')]);
+    check('오류 없음(같은 이름 둘)', p.errors.length === 0, p.errors);
     await p.context().close();
   }
   STORE = saved;
