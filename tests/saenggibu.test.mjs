@@ -157,6 +157,23 @@ const FILE_K5 = await oneSheet('dept-k5.xlsx', [['<자>생활(학생회 임원)'
 const FILE_CL = await oneSheet('dept-cl.xlsx', [
   ['<자>교무(강연)-1차', [...readHead('강연 1'), [1, 1, 1, '김가람', '첫 강연.']]],
   ['<자>교무(강연)-2차', [...readHead('강연 2'), [1, 1, 1, '김가람', '둘째 강연.']]]]);
+// 활동명이 같은 기존 활동이 있을 때(선생님 2026-12-21 화면 — 「2학기 봉사활동 실적_1221(수정).xlsx」): 기존 시트와 시트 이름이 달라 새로 추가로 잡힌다
+const volHead = [['창의교육부', null, null, '⊙ 활  동  명:', null, '봉사활동 실적'], [null, null, null, '⊙ 입력 영역:', null, '봉사활동 누가기록'],
+  ['연번', '학년', '반', '번호', '성명', '시작일자', '종료일자', '시간', '봉사활동내용']];
+const FILE_V1 = await oneSheet('vol-1.xlsx', [['<누>창의(봉사실적)', [...volHead,
+  [1, 1, 1, 1, '김가람', '2026.09.01.', '2026.09.01.', 2, '교내 환경 정화'],
+  [2, 1, 1, 1, '김가람', '2026.09.15.', '2026.09.15.', 3, '급식 도우미'],
+  [3, 1, 1, 2, '최다온', '2026.09.01.', '2026.09.01.', 2, '교내 환경 정화']]]]);
+const FILE_V2 = await oneSheet('vol-2.xlsx', [['2학기 봉사활동 내역 (2)', [...volHead,
+  [1, 1, 1, 1, '김가람', '2026.09.01.', '2026.09.01.', 2, '교내 환경 정화'],          // 같은 줄
+  [2, 1, 1, 1, '김가람', '2026.09.15.', '2026.09.15.', 4, '급식 도우미'],             // 고친 줄(3 → 4시간)
+  [3, 1, 1, 2, '최다온', '2026.09.01.', '2026.09.01.', 2, '교내  환경 정화'],         // 같은 줄(띄어쓰기만 다름)
+  [4, 1, 1, 2, '최다온', '2026.10.20.', '2026.10.20.', 1, '도서관 정리']]]]);          // 새 줄
+const FILE_V3 = await oneSheet('vol-3.xlsx', [['2학기 봉사활동 내역 (3)', [...volHead,
+  [1, 1, 1, 1, '김가람', '2026.09.01.', '2026.09.01.', 2, '교내 환경 정화'],
+  [2, 1, 1, 1, '김가람', '2026.09.15.', '2026.09.15.', 3, '급식 도우미'],
+  [3, 1, 1, 2, '최다온', '2026.09.01.', '2026.09.01.', 2, '교내 환경 정화'],
+  [4, 1, 1, 2, '최다온', '2026.10.20.', '2026.10.20.', 1, '도서관 정리']]]]);          // 기존 줄은 모두 그대로 + 새 줄 하나
 // 파일 이름은 영문으로 — Playwright 가 괄호·한글이 섞인 이름은 조용히 못 넘긴다(파일 0개)
 const FILE1 = await xlsxFile('sgb-4.xlsx');
 const FILE2 = await xlsxFile('sgb-5.xlsx', { dropOfficers: true, robotText: '로봇 코딩 캠프에서 센서 제어를 익히고 발표함.' });
@@ -164,7 +181,7 @@ const FILE2 = await xlsxFile('sgb-5.xlsx', { dropOfficers: true, robotText: '로
 // ── 1. 해석 (페이지의 순수 함수 블록을 그대로) ──
 console.log('\n[해석]');
 const code = HTML.match(/<script id="sgbParser">([\s\S]*?)<\/script>/)[1];
-const P = new Function(code + ';return { sgbParseBook, sgbBuildDocs, sgbBookToSheets, sgbSheetInfo, sgbCompare, sgbMerge, sgbFormOf, sgbExportPlan, sgbRowHeight, sgbVolunteerRows, sgbMismatches, sgbOddSheets, sgbActKey, sgbStamp, sgbLookalikes, sgbApplyFix, sgbFresh, sgbRosterView, sgbMisFor, sgbAreaTags, sgbNeisBytes, sgbNeisLimit, sgbDiff, sgbUsed, sgbRowEdit, sgbApplyRowFix, sgbRowFixUpload, sgbRowSig, sgbActRecount, sgbRowUpd, sgbRowUpdUpload, sgbFreshRow, sgbHomeAt, sgbHomeActs, sgbHomeStus, sgbXlGroup, SGB_XL_GROUPS, sgbEff, sgbRelKind, sgbStuChip, sgbClassChip, sgbFreshRow, sgbRosterChip, sgbMovedNow, sgbSeenAt };')();
+const P = new Function(code + ';return { sgbParseBook, sgbBuildDocs, sgbBookToSheets, sgbSheetInfo, sgbCompare, sgbMerge, sgbFormOf, sgbExportPlan, sgbRowHeight, sgbVolunteerRows, sgbMismatches, sgbOddSheets, sgbActKey, sgbStamp, sgbLookalikes, sgbApplyFix, sgbFresh, sgbRosterView, sgbMisFor, sgbAreaTags, sgbNeisBytes, sgbNeisLimit, sgbDiff, sgbUsed, sgbRowEdit, sgbApplyRowFix, sgbRowFixUpload, sgbRowSig, sgbActRecount, sgbRowUpd, sgbRowUpdUpload, sgbFreshRow, sgbHomeAt, sgbHomeActs, sgbHomeStus, sgbXlGroup, SGB_XL_GROUPS, sgbEff, sgbRelKind, sgbStuChip, sgbClassChip, sgbFreshRow, sgbRosterChip, sgbMovedNow, sgbSeenAt, sgbLookDiff, sgbLookMerge };')();
 const wb1 = XLSX.read(fs.readFileSync(FILE1), { type: 'buffer' });
 const parsed = P.sgbParseBook(P.sgbBookToSheets(XLSX, wb1));
 const act = t => parsed.activities.find(a => a.sheet.includes(t));
@@ -949,6 +966,89 @@ console.log('\n[추가·수정 꼬리표]');
   check('— 7일이 지나고 이미 봤으면 안 보인다', F({ id: 'a', since: d(10), upd: d(10) }, { a: d(10) }, now) === '');
   check('— 본 뒤에 다시 바뀌었으면 다시 보인다(수정)', F({ id: 'a', since: d(30), upd: d(9) }, { a: d(20) }, now) === 'mod');
   check('날짜가 없는 옛 기록은 꼬리표 없음', F({ id: 'a' }, {}, now) === '');
+}
+
+// ── 2-3d2. 활동명이 같은 기존 활동과 줄 단위로 맞대기 · 합치기 ── 선생님 2026-12-21 「내용이 동일한 게 몇 건이고 추가된 게 몇 건인지 …
+// 중복된 거 제외하고 합치기 · 합칠지 따로 추가할지 교체할지 정할 수 있게 정보를」
+console.log('\n[같은 활동명 — 줄 맞대기 · 합치기]');
+{
+  const EX = ['시작일자', '종료일자', '시간', '봉사활동내용'];
+  const A = (id, extra, more = {}) => ({ id, sheet: id, title: '봉사활동 실적', dept: '창의교육부', area: '봉사활동 누가기록', tags: ['누'], body: '', self: '', extra, ...more });
+  const R = (a, g, c, n, nm, x, i, more = {}) => ({ g, c, n, nm, a, x, i, ...more });
+  const old = A('old', EX, { parts: { 1: 1 }, ver: 'v1', hash: 'h0', count: 3, byClass: { '1-1': 3 }, since: 'S', upd: 'U', by: 'kim', file: 'vol-1.xlsx' });
+  const oldRows = [R('old', 1, 1, 1, '김가람', ['2026.09.01.', '2026.09.01.', '2', '교내 환경 정화'], 0, { u: 'u0' }),
+    R('old', 1, 1, 1, '김가람', ['2026.09.15.', '2026.09.15.', '3', '급식 도우미'], 1), R('old', 1, 1, 2, '최다온', ['2026.09.01.', '2026.09.01.', '2', '교내 환경 정화'], 2)];
+  const cur = A('cur', EX);
+  const curRows = [R('cur', 1, 1, 1, '김 가람', ['2026.09.01.', '2026.09.01.', '2', '교내 환경 정화'], 0),      // 같은 줄(이름 띄어쓰기)
+    R('cur', 1, 1, 1, '김가람', ['2026.09.15.', '2026.09.15.', '4', '급식 도우미'], 1),                          // 고친 줄(3 → 4시간)
+    R('cur', 1, 1, 2, '최다온', ['2026.09.01.', '2026.09.01.', '2', '교내  환경\n정화'], 2),                    // 같은 줄(띄어쓰기 · 줄바꿈만 다름)
+    R('cur', 1, 1, 2, '최다온', ['2026.10.20.', '2026.10.20.', '1', '도서관 정리'], 3)];                         // 새 줄
+  const d = P.sgbLookDiff(old, oldRows, cur, curRows);
+  check('줄 맞대기 — 같은 줄 2 · 이 파일에만 2(고친 줄 · 새 줄) · 기존에만 1, 그 가운데 같은 학생의 새 줄과 짝지어지는 것(고쳐 쓴 줄로 보임) 1',
+    d.cols === 'same' && d.oldN === 3 && d.curN === 4 && d.same === 2 && d.add === 2 && d.gone === 1 && d.pairs === 1
+    && d.addRows.map(r => r.x[2]).join() === '4,1' && d.goneRows.map(r => r.x[2]).join() === '3', d);
+  const d0 = P.sgbLookDiff(old, oldRows, cur, [R('cur', 2, 3, 4, '한새벽', ['2026.11.01.', '2026.11.01.', '2', '다른 활동'], 0)]);
+  check('— 겹치는 줄이 없으면 같은 줄 0(이름만 같은 다른 자료)', d0.same === 0 && d0.add === 1 && d0.gone === 3 && d0.pairs === 0, d0);
+  const dSup = P.sgbLookDiff(old, oldRows, cur, [...oldRows.map(r => ({ ...r, a: 'cur' })), R('cur', 1, 1, 2, '최다온', ['2026.10.20.', '2026.10.20.', '1', '도서관 정리'], 3)]);
+  check('— 기존 줄이 이 파일에 다 있으면 기존에만 0', dSup.same === 3 && dSup.add === 1 && dSup.gone === 0, dSup);
+  const twice = [R('old', 1, 1, 1, '김가람', ['a', 'a', '1', '같은 줄'], 0), R('old', 1, 1, 1, '김가람', ['a', 'a', '1', '같은 줄'], 1)];
+  const dTw = P.sgbLookDiff(old, twice, cur, [0, 1, 2].map(i => R('cur', 1, 1, 1, '김가람', ['a', 'a', '1', '같은 줄'], i)));
+  check('— 똑같은 줄이 여러 번이면 개수만큼만 같은 줄(기존 2 · 이 파일 3 → 같은 줄 2 · 이 파일에만 1)', dTw.same === 2 && dTw.add === 1 && dTw.gone === 0, dTw);
+  const dFmt = P.sgbLookDiff(old, oldRows, cur, [R('cur', 1, 1, 1, '김가람', ['2026-9-1', '2026. 9. 1.', 2.0, '교내 환경 정화'], 0),
+    R('cur', 1, 1, 1, '김가람', ['2026/09/15', '2026.09.15', '3.0', '급식 도우미'], 1), R('cur', 1, 1, 2, '최다온', ['2026.09.02.', '2026.09.01.', '2', '교내 환경 정화'], 2)]);
+  check('— 날짜 · 숫자를 다르게 적어도 같은 줄(2026.09.01. = 2026-9-1, 2 = 2.0), 날짜가 정말 다르면 다른 줄', dFmt.same === 2 && dFmt.add === 1 && dFmt.gone === 1, dFmt);
+  // 칸 차례만 다른 시트 — 이름으로 짝지어 맞대고, 더할 줄은 기존 칸 차례로 옮긴다
+  const curRe = A('cur', ['봉사활동내용', '시작일자', '종료일자', '시간']);
+  const re = x => [x[3], x[0], x[1], x[2]];
+  const dRe = P.sgbLookDiff(old, oldRows, curRe, curRows.map(r => ({ ...r, x: re(r.x) })));
+  check('칸 차례만 다르면 — 칸 이름으로 짝지어 같은 결과, 더할 줄은 기존 칸 차례로', dRe.cols === 'reorder' && dRe.same === 2 && dRe.add === 2 && dRe.gone === 1
+    && dRe.addRows.map(r => r.x.join('|')).join(' / ') === '2026.09.15.|2026.09.15.|4|급식 도우미 / 2026.10.20.|2026.10.20.|1|도서관 정리', dRe);
+  // 칸 구성이 다른 시트 — 공통 칸으로만 맞대고(합치기는 안 됨), 서로 없는 칸을 알려 준다
+  const curDf = A('cur', ['시작일자', '시간', '봉사활동내용', '회차']);
+  const dDf = P.sgbLookDiff(old, oldRows, curDf, curRows.map(r => ({ ...r, x: [r.x[0], r.x[2], r.x[3], '1'] })));
+  check('칸 구성이 다르면 — 공통 칸으로 맞댄 건수 + 서로 없는 칸(기존에만 종료일자 · 이 파일에만 회차), 합치기 불가',
+    dDf.cols === 'diff' && dDf.same === 2 && dDf.add === 2 && dDf.gone === 1 && dDf.onlyOld.join() === '종료일자' && dDf.onlyCur.join() === '회차', dDf);
+  const dBody = P.sgbLookDiff({ ...old, body: '기재 내용' }, oldRows, cur, curRows);
+  check('— 기재 문안 칸이 한쪽에만 있어도 칸 구성이 다른 것', dBody.cols === 'diff', dBody.cols);
+
+  // 합치기 — 기존 활동(id · 시트 이름 그대로)에 이 파일에만 있는 줄을 뒤에 더한다
+  const mg = P.sgbLookMerge(old, oldRows, d, 'vol-2.xlsx');
+  check('합치기 — 기존 활동 그대로(id · 시트)에 줄만 더한다: 기존 3 + 이 파일에만 2 = 5건, 건수 · 반별 건수 · 지문을 다시',
+    mg.act.id === 'old' && mg.act.sheet === 'old' && mg.act.count === 5 && mg.act.byClass['1-1'] === 5 && mg.act.hash !== 'h0' && mg.act.file === 'vol-2.xlsx'
+    && !('parts' in mg.act) && !('ver' in mg.act) && !('srcHash' in mg.act) && mg.act.since === 'S', mg.act);
+  check('— 줄: 기존 줄이 제 차례로 먼저(바뀐 때 u 는 떼고), 더한 줄은 기존 활동의 줄로(a · 이어지는 차례 i)',
+    mg.rows.length === 5 && mg.rows.every(r => r.a === 'old' && !('u' in r)) && mg.rows.map(r => r.i).join() === '0,1,2,3,4'
+    && mg.rows.map(r => r.x[2]).join() === '2,3,2,4,1', mg.rows);
+  {
+    // 올리기와 같은 길 — 도장 · 줄마다 바뀐 때: 그대로인 기존 줄은 옛 u, 더한 줄만 지금
+    const c = { added: [], same: [], changed: [{ kind: 'act', cur: mg.act, old }] };
+    P.sgbStamp(c, 'lee', 'NOW');
+    const up = P.sgbRowUpdUpload(P.sgbRowFixUpload({ activities: [mg.act], schedules: [], actRows: new Map([['old', mg.rows]]) }), { old: oldRows }, 'NOW');
+    const rr = up.actRows.get('old');
+    check('— 올리면: 처음 올린 때는 옛것 · 바뀐 때만 지금, 그대로인 기존 줄은 옛 u(없으면 없음) · 더한 줄만 지금',
+      mg.act.since === 'S' && mg.act.upd === 'NOW' && mg.act.by === 'lee' && rr[0].u === 'u0' && !rr[1].u && !rr[2].u && rr[3].u === 'NOW' && rr[4].u === 'NOW', rr);
+  }
+  {
+    // 관리자가 고친 줄 · 지운 줄 — 부서 파일에는 고치기 전 것이 들어 있다. 같은 줄로 보고 다시 더하지 않으며, 합친 뒤에도 고침이 남는다
+    const fixedNow = { g: 1, c: 1, n: 1, nm: '김가람', x: ['2026.09.15.', '2026.09.15.', '5', '급식 도우미'] };
+    const origFix = { g: 1, c: 1, n: 1, nm: '김가람', x: ['2026.09.15.', '2026.09.15.', '3', '급식 도우미'] };
+    const origDel = { g: 1, c: 1, n: 2, nm: '최다온', x: ['2026.09.08.', '2026.09.08.', '9', '잘못 올라온 줄'] };
+    const oFix = P.sgbRowSig(origFix), oDel = P.sgbRowSig(origDel);
+    const oldF = { ...old, rowFix: [{ o: oFix, orig: origFix, now: fixedNow, by: 'adm', at: 'T' }, { o: oDel, orig: origDel, del: true, by: 'adm', at: 'T' }], srcHash: 'src' };
+    const oldRowsF = [oldRows[0], { ...fixedNow, a: 'old', i: 1, o: oFix }, oldRows[2]];
+    const curF = [...curRows.filter((_, i) => i !== 1), R('cur', 1, 1, 1, '김가람', origFix.x, 1), R('cur', 1, 1, 2, '최다온', origDel.x, 4)];
+    const dF = P.sgbLookDiff(oldF, oldRowsF, cur, curF);
+    check('관리자가 고친 줄 · 지운 줄 — 고치기 전 줄과도 같은 줄로(다시 더하지 않는다): 같은 줄 4 · 이 파일에만 1(도서관 정리) · 기존에만 0',
+      dF.same === 4 && dF.add === 1 && dF.gone === 0 && dF.addRows[0].x[3] === '도서관 정리', dF);
+    const mF = P.sgbLookMerge(oldF, oldRowsF, dF, 'f.xlsx');
+    const cF = { added: [], same: [], changed: [{ kind: 'act', cur: mF.act, old: oldF }] };
+    P.sgbStamp(cF, 'lee', 'NOW');
+    const upF = P.sgbRowFixUpload({ activities: [mF.act], schedules: [], actRows: new Map([['old', mF.rows]]) });
+    const rf = upF.actRows.get('old'), af = upF.activities[0];
+    check('— 합친 뒤에도 고친 값(5시간)이 그대로 · 지운 줄은 다시 안 생기고 · 고침 기록(되돌리기 · 되살리기)도 남는다',
+      rf.length === 4 && rf.map(r => r.x[2]).join() === '2,5,2,1' && rf[1].o === oFix && !rf.some(r => r.x[3] === '잘못 올라온 줄')
+      && af.rowFix.length === 2 && af.count === 4 && !!af.srcHash, { rf, rowFix: af.rowFix });
+  }
 }
 
 // ── 2-3e. 「본 것」 은 본 날의 다음 날부터 친다 ── 선생님 2026-12-17 「NEW 칩이 보자마자 꺼지지 말고 확인한 날 다음 날 꺼지게 —
@@ -1848,19 +1948,19 @@ const adminDone = (p, word) => p.waitForFunction(w => { const a = document.getEl
   await keep(p);
   await p.context().close();
 }
-// 3-3c 이름을 바꿔 낸 새 판 — ⊙ 활동명이 같으면 묻는다(기본 따로 추가), 바꾸면 옛것이 빠지고 자리를 잇는다
+// 3-3c 이름을 바꿔 낸 새 판 — ⊙ 활동명이 같으면 묻는다(겹치는 줄이 없으면 따로 추가를 미리), 「이걸로 교체」 하면 옛것이 빠지고 자리를 잇는다
 {
   const p = await openAs(LEE);
   await p.waitForSelector('#upBtn');
   await upload(p, FILE_K3);
   await shot(p, '#upPanel', '2-preview-lookalike');
   const add = await p.textContent('#upAdded');
-  check('새 판 짐작 — 「기존 「독서 토론」… 의 새 판인가요?」, 기본은 따로 추가', add.includes('의 새 판인가요?') && add.includes('교무(독서 토론)')
-    && await p.$eval('#upAdded select', s => s.value) === 'new', add);
+  check('활동명이 같은 기존 활동 — 「…와 활동명이 같습니다」, 겹치는 줄이 없으면(같은 줄 0건) 「따로 추가」 를 미리 골라 둔다', add.includes('활동명이 같습니다') && add.includes('교무(독서 토론)')
+    && /같은 줄\s*0건/.test(add) && await p.isChecked('#upAdded input[type=radio][value="new"]'), add);
   const before = (await p.evaluate(() => window.__FS__['saenggibu/meta'])).order;
   const nBefore = (await p.evaluate(() => window.__FS__['saenggibu/meta'])).activities.length;
   const oldId = (await p.evaluate(() => window.__FS__['saenggibu/meta'])).activities.find(a => a.sheet === '<자>교무(독서 토론)').id;
-  await p.selectOption('#upAdded select', 'swap');
+  await p.check('#upAdded input[type=radio][value="swap"]');
   await p.click('#upGo'); await done(p);
   const meta = await p.evaluate(() => window.__FS__['saenggibu/meta']);
   const nw = meta.activities.find(a => a.sheet === '<자>교무(독서토론 활동)');
@@ -1869,6 +1969,91 @@ const adminDone = (p, word) => p.waitForFunction(w => { const a = document.getEl
   check('— 처음 날짜는 옛것에서(「수정」 으로 보이게)', nw.since && nw.since < nw.upd, nw);
   await keep(p);
   await p.context().close();
+}
+// 3-3c1 활동명이 같은 기존 활동 — 줄 단위로 맞댄 건수와 세 선택지(합치기 · 이걸로 교체 · 따로 추가)
+// 선생님 2026-12-21: 「2학기 봉사활동 실적_1221(수정).xlsx」 를 올리니 「기존 「봉사활동 실적」 의 새 판인가요? [따로 추가]」 만 떠서 무엇을 고르면
+// 어떻게 되는지 알 수 없었다(「따로 추가가 정확히 뭔지 분간이 안 돼 · 새 판이라고 해도 합쳐지지 기존 게 지워지니 · 중복된 거 제외하고 합치기 · 내가 정할 수 있게 정보를」)
+console.log('\n[활동명이 같은 기존 활동 — 건수와 세 선택지]');
+{
+  const saved = STORE;
+  STORE = { 'students/main': { students: ROSTER } };
+  { const p = await openAs(KIM); await p.waitForSelector('#upBtn'); await upload(p, FILE_V1); await p.click('#upGo'); await done(p); await keep(p); await p.context().close(); }
+  const base = STORE;
+  const oldAct = base['saenggibu/meta'].activities.find(a => a.sheet === '<누>창의(봉사실적)');
+  check('(준비) 기존 「봉사활동 실적」 3건', oldAct?.count === 3, base['saenggibu/meta'].activities.map(a => [a.sheet, a.count]));
+  const rowsOf = (fsx, key) => fsx[`saenggibuStu/${key}`]?.items || [];
+  const hoursOf = (fsx, key) => rowsOf(fsx, key).map(it => String((it.x || [])[2])).join();
+  const open2 = async file => { STORE = JSON.parse(JSON.stringify(base)); const p = await openAs(LEE); await p.waitForSelector('#upBtn'); await upload(p, file); return p; };
+  {
+    const p = await open2(FILE_V2);
+    const box = (await p.textContent('#upAdded')).replace(/\s+/g, ' ');
+    check('미리보기 — 활동명이 같은 기존 활동을 알려 주고, 줄 단위로 맞댄 건수: 같은 줄 2 · 이 파일에만 2 · 기존에만 1',
+      box.includes('활동명이 같습니다') && box.includes('봉사활동 실적') && box.includes('<누>창의(봉사실적)')
+      && /같은 줄 2건/.test(box) && /이 파일에만 있는 줄 2건/.test(box) && /기존에만 있는 줄 1건/.test(box), box);
+    const opts = await p.$$eval('#upAdded input[type=radio]', rs => rs.map(r => [r.value, r.checked, r.disabled, r.closest('label').textContent.replace(/\s+/g, ' ').trim()]));
+    check('— 선택지 셋마다 고르면 어떻게 되는지 건수로: 합치면 모두 5건 · 교체하면 4건이 되고 1건이 사라짐 · 따로 추가하면 같은 줄 2건이 두 번',
+      opts.map(o => o[0]).join() === 'merge,swap,new' && /합치기/.test(opts[0][3]) && /모두 5건/.test(opts[0][3]) && /이걸로 교체/.test(opts[1][3]) && /4건/.test(opts[1][3])
+      && /1건이 사라집니다/.test(opts[1][3]) && /따로 추가/.test(opts[2][3]) && /2건이 두 번/.test(opts[2][3]), opts);
+    check('— 기존에만 있는 줄이 있으면 미리 골라 두지 않는다(올리는 사람이 정한다)', opts.every(o => !o[1] && !o[2]), opts);
+    check('— 고쳐 쓴 줄로 보이는 것을 알려 준다(기존에만 있는 1건은 같은 학생의 줄이 이 파일에 따로 있다)', /고쳐 쓴 줄/.test(box), box);
+    check('— 봉사는 따로 추가하면 시간도 두 번 더해진다고 알려 준다', /시간도 두 번/.test(opts[2][3]), opts[2][3]);
+    await p.click('#upGo');
+    await p.waitForTimeout(300);
+    check('— 고르지 않고 「올리기」 를 누르면 골라 달라고 하고 올리지 않는다', (await txt(p, '#upMsg')).includes('골라 주세요')
+      && (await p.evaluate(() => window.__FS__['saenggibu/meta'].activities.length)) === 1 && !(await p.isDisabled('#upGo')), await txt(p, '#upMsg'));
+    const lists = await p.$$eval('#upAdded details', ds => ds.map(d => d.textContent.replace(/\s+/g, ' ').trim()));
+    check('— 기존에만 있는 줄 · 이 파일에만 있는 줄을 펼쳐 볼 수 있다(학번 · 이름 · 내용)', lists.length === 2
+      && lists.some(t => t.includes('기존에만') && t.includes('1-1-1') && t.includes('김가람') && t.includes('급식 도우미'))
+      && lists.some(t => t.includes('이 파일에만') && t.includes('도서관 정리')), lists);
+    check('— 「이 파일에 없는 기존 자료 … 그대로 둡니다」 에는 위에서 고르는 그 활동을 세지 않는다(헷갈리지 않게)', !(await p.$('#upMissing')), await txt(p, '#upMissing'));
+    await shot(p, '#upPanel', '2-preview-same-title');
+    if (process.env.LOOK_SHOT) await p.locator('#upPanel').screenshot({ path: process.env.LOOK_SHOT });
+    await p.check('#upAdded input[type=radio][value="merge"]');
+    await p.click('#upGo'); await done(p);
+    const fs1 = await p.evaluate(() => window.__FS__), m1 = fs1['saenggibu/meta'];
+    const a1 = m1.activities.find(a => a.id === oldAct.id);
+    check('합치기 — 활동은 하나 그대로(기존 시트 이름 · id), 줄은 기존 3 + 이 파일에만 2 = 5건', m1.activities.length === 1 && a1?.sheet === '<누>창의(봉사실적)' && a1.count === 5,
+      m1.activities.map(a => [a.sheet, a.count]));
+    check('— 학생 줄: 김가람 3줄(2 · 3 · 4시간 — 옛 줄과 고친 줄이 둘 다 남는다) · 최다온 2줄(같은 줄은 한 번만 + 새 줄)',
+      hoursOf(fs1, '1-1-1') === '2,3,4' && hoursOf(fs1, '1-1-2') === '2,1', [hoursOf(fs1, '1-1-1'), hoursOf(fs1, '1-1-2')]);
+    check('— 처음 올린 때는 그대로 · 바뀐 때만 지금, 더한 줄에만 바뀐 때(u)', !!a1 && a1.since === oldAct.since && a1.upd > oldAct.upd
+      && rowsOf(fs1, '1-1-1').map(it => !!it.u).join() === 'false,false,true' && rowsOf(fs1, '1-1-2').map(it => !!it.u).join() === 'false,true', rowsOf(fs1, '1-1-1'));
+    check('— 기존 양식(내려받을 때 쓰는 틀)이 남아 있다', Object.keys(fs1).some(k => k.startsWith('saenggibu/fmt-' + oldAct.id)), Object.keys(fs1).filter(k => k.includes('fmt')));
+    check('— 결과에 합친 건수를 알려 준다', (await txt(p, '#upPanel')).includes('합치기') && (await txt(p, '#upPanel')).includes('2건'), await txt(p, '#upPanel'));
+    check('오류 없음(합치기)', p.errors.length === 0, p.errors);
+    await p.context().close();
+  }
+  {
+    const p = await open2(FILE_V2);
+    await p.check('#upAdded input[type=radio][value="swap"]');
+    await p.click('#upGo'); await done(p);
+    const fs2 = await p.evaluate(() => window.__FS__), m2 = fs2['saenggibu/meta'];
+    check('이걸로 교체 — 활동은 하나(이 파일의 시트로), 4건: 기존에만 있던 줄(3시간)은 사라진다', m2.activities.length === 1 && m2.activities[0].sheet === '2학기 봉사활동 내역 (2)'
+      && m2.activities[0].count === 4 && hoursOf(fs2, '1-1-1') === '2,4' && hoursOf(fs2, '1-1-2') === '2,1', [m2.activities.map(a => [a.sheet, a.count]), hoursOf(fs2, '1-1-1'), hoursOf(fs2, '1-1-2')]);
+    await p.context().close();
+  }
+  {
+    const p = await open2(FILE_V2);
+    await p.check('#upAdded input[type=radio][value="new"]');
+    await p.click('#upGo'); await done(p);
+    const fs3 = await p.evaluate(() => window.__FS__), m3 = fs3['saenggibu/meta'];
+    check('따로 추가 — 활동이 둘(기존 3건 그대로 + 이 파일 4건), 같은 줄이 두 번 보인다(김가람의 2시간 줄이 둘)', m3.activities.length === 2
+      && m3.activities.map(a => a.count).sort().join() === '3,4' && hoursOf(fs3, '1-1-1').split(',').filter(h => h === '2').length === 2,
+      [m3.activities.map(a => [a.sheet, a.count]), hoursOf(fs3, '1-1-1')]);
+    await p.context().close();
+  }
+  {
+    const p = await open2(FILE_V3);
+    const box = (await p.textContent('#upAdded')).replace(/\s+/g, ' ');
+    check('기존 줄이 이 파일에 다 있으면(같은 줄 3 · 이 파일에만 1 · 기존에만 0) — 「합치기」 를 미리 골라 둔다',
+      /같은 줄 3건/.test(box) && /이 파일에만 있는 줄 1건/.test(box) && /기존에만 있는 줄 0건/.test(box) && await p.isChecked('#upAdded input[type=radio][value="merge"]'), box);
+    await p.click('#upGo'); await done(p);
+    const fs4 = await p.evaluate(() => window.__FS__);
+    check('— 그대로 올리면 기존 활동에 1건만 더해진다(4건 · 같은 줄은 두 번 생기지 않는다)', fs4['saenggibu/meta'].activities.length === 1 && fs4['saenggibu/meta'].activities[0].count === 4
+      && fs4['saenggibu/meta'].activities[0].id === oldAct.id && hoursOf(fs4, '1-1-1') === '2,3' && hoursOf(fs4, '1-1-2') === '2,1', fs4['saenggibu/meta'].activities.map(a => [a.sheet, a.count]));
+    await p.context().close();
+  }
+  STORE = saved;
 }
 // 3-3c2 예전 합본의 시트(차수 붙음)를 부서가 차수 없이 다시 낸다 — 같은 활동으로 바뀌고 목록 자리도 그대로
 {
@@ -4084,7 +4269,7 @@ for (const c of ['saenggibu', 'saenggibuStu', 'saenggibuAct']) {
     '📄 양식 받기', '📤 엑셀 올리기', '↗ 새 창', '행특 가리기', '다른 창에서 이 칸이 수정되었습니다.', '다른 창에서 수정된 내용을 불러왔습니다', '그 글로 바꾸기', '이 창 글로 저장',
     '저장하지 못했습니다', '이미 ', '에 들어간 문장입니다 — 한 번 더 누르면 붙입니다', '✏️ 작성하러 가기', '⚠ 확인 필요', '⚠ 유의 사항',
     // 부서·교과 탭 — 양식·미리보기·활동별
-    '기재 내용만', '추가 기재 칸', '⚠ 확인할 시트', '반·번호·이름 확인', '새 판인가요?', '따로 추가', '건너뛰기(그대로 둠)', '선생님이 올리는 중입니다',
+    '기재 내용만', '추가 기재 칸', '⚠ 확인할 시트', '반·번호·이름 확인', '활동명이 같습니다', '합치기', '이걸로 교체', '따로 추가', '건너뛰기(그대로 둠)', '선생님이 올리는 중입니다',
     '새로 추가', '내용이 바뀜', '올렸습니다', '활동별', '활동·부서 찾기', '수정만', '⚙ 관리',
     // 한 기록이 두 영역에 — 카드 표시와 붙일 때 알림
     '곳에 들어감', '에 들어간 기록입니다 — 한 기록은 한 영역에만 씁니다',

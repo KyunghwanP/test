@@ -460,6 +460,18 @@
   .up .sec{margin-top:10px;}
   .up .sec.miss{border:1px solid var(--warn);border-radius:9px;padding:8px 10px;}
   .up .up-cols{font-size:12.5px;color:var(--ink-soft);margin:1px 0 4px 1.2em;}
+  /* 활동명이 같은 기존 활동 — 줄 단위로 맞댄 건수와 세 선택지(합치기 · 이걸로 교체 · 따로 추가). 목록(.acts-sum)의 스크롤 칸 밖에 둔다 */
+  .up .look{margin:10px 0 4px;padding:10px 12px;border:1px solid var(--rule);border-left:4px solid var(--warn);border-radius:10px;font-size:13.5px;line-height:1.55;}
+  .up .look-h{color:var(--warn);font-weight:800;}
+  .up .look-n{margin:4px 0 6px;}
+  .up .look-opt{display:flex;gap:8px;align-items:baseline;padding:5px 0;cursor:pointer;}
+  .up .look-opt input{flex:none;margin:0;position:relative;top:2px;}
+  .up .look-opt.off{opacity:.55;cursor:default;}
+  .up .look-why{margin-top:4px;color:var(--ink-soft);}
+  .up .look details{margin-top:6px;}
+  .up .look summary{cursor:pointer;color:var(--ink-soft);}
+  .up .look-rows{max-height:180px;overflow:auto;margin-top:4px;border-top:1px solid var(--rule);padding-top:4px;font-size:12.5px;}
+  .up .up-cols.warn{color:var(--warn);font-weight:700;}
   .up .pick{display:block;margin:2px 0 8px 1.2em;font-size:13px;}
   .up .pick.warn{color:var(--warn);font-weight:700;}
   .up .pick select{font-size:13px;padding:2px 4px;margin-left:6px;border:1px solid var(--rule);border-radius:6px;font-weight:400;}
@@ -1949,6 +1961,67 @@ function sgbLookalikes(cmp){
     if (m){ taken.add(m.old); out.push({ cur: x.cur, old: m.old }); }
   }
   return out;
+}
+
+// 활동명이 같은 기존 활동(old)과 새 시트(cur)를 줄 단위로 맞댄다 — 올리는 사람이 「합치기 · 이걸로 교체 · 따로 추가」 를 건수를 보고 고르게
+// (선생님 2026-12-21 「내용이 동일한 게 몇 건이고 추가된 게 몇 건인지 … 중복된 거 제외하고 합치기 · 내가 정할 수 있게 정보를」).
+// 같은 줄 = 학번 · 이름 · 기재 내용 · 학생 글 · 기타 칸이 모두 같은 줄(띄어쓰기 · 줄바꿈 · 날짜와 숫자 적는 법 차이는 같은 것으로). 똑같은 줄이 여러 번이면 개수만큼만.
+// 칸은 이름으로 짝짓는다 — cols: same(칸 구성 · 차례 같음) · reorder(차례만 다름) · diff(구성이 다름 → 공통 칸으로만 맞대고, 합치기는 안 된다).
+// 관리자가 고친 줄은 고치기 전 줄과도, 지운 줄도 같은 줄로 본다 — 부서 파일에는 고치기 전 것이 들어 있어 그대로 두면 다시 더해진다.
+// 돌려줌: { cols, onlyOld · onlyCur(서로 없는 칸), oldN, curN, same, add, gone, pairs(기존에만 있는 줄 가운데 같은 학생의 새 줄과 짝지어지는 수 —
+//   고쳐 쓴 줄로 보인다), addRows(이 파일에만 있는 줄 — 기존 칸 차례로 옮긴 것), goneRows(기존에만 있는 줄) }
+function sgbLookDiff(old, oldRows, cur, curRows){
+  const lo = (old.extra || []).map(sgbNorm), lc = (cur.extra || []).map(sgbNorm);
+  const map = lo.map(() => -1), taken = new Set();        // 기존 칸 j → 이 파일 칸 k
+  lo.forEach((l, j) => { const k = l ? lc.findIndex((x, i) => x === l && !taken.has(i)) : -1; if (k >= 0){ map[j] = k; taken.add(k); } });
+  const sameB = !!old.body === !!cur.body, sameS = !!old.self === !!cur.self;
+  const allMapped = map.every(k => k >= 0) && taken.size === lc.length;
+  const cols = !(sameB && sameS && (allMapped || (lo.join('\n') === lc.join('\n')))) ? 'diff' : map.every((k, j) => k === j) || lo.join('\n') === lc.join('\n') ? 'same' : 'reorder';
+  const inOrder = cols === 'same' && !allMapped;            // 이름 없는 칸이 섞였지만 차례가 같다 — 자리 그대로 맞댄다
+  const js = inOrder ? lo.map((_, j) => j) : map.map((k, j) => k >= 0 ? j : -1).filter(j => j >= 0);
+  const ks = inOrder ? js : js.map(j => map[j]);
+  // 값은 뜻으로 맞댄다 — 띄어쓰기 · 줄바꿈, 날짜 적는 법(2026.09.01. · 2026-9-1), 숫자 적는 법(2 · 2.0)이 달라도 같은 값
+  const val = v => { const t = String(v ?? '').replace(/\s+/g, ' ').trim();
+    const m = t.match(/^(\d{4})\D{1,3}(\d{1,2})\D{1,3}(\d{1,2})\D{0,2}$/);
+    return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : /^-?\d+(\.\d+)?$/.test(t) ? String(Number(t)) : t; };
+  const sig = (r, idx) => `${+r.g}-${+r.c}-${+r.n}|${sgbNorm(r.nm)}|` + JSON.stringify([old.body && cur.body ? val(r.b) : '', old.self && cur.self ? val(r.s) : '', idx.map(i => val((r.x || [])[i]))]);
+  const stu = r => `${+r.g}-${+r.c}-${+r.n}`;
+  const fixBy = new Map((old.rowFix || []).map(f => [f.o, f]));
+  const where = new Map(), put = (k, i) => { if (!where.has(k)) where.set(k, []); where.get(k).push(i); };
+  oldRows.forEach((r, i) => { const now = sig(r, js); put(now, i); const f = r.o ? fixBy.get(r.o) : null; if (f?.orig){ const o = sig(f.orig, js); if (o !== now) put(o, i); } });
+  const dels = new Map();
+  for (const f of old.rowFix || []) if (f.del && f.orig){ const k = sig(f.orig, js); dels.set(k, (dels.get(k) || 0) + 1); }
+  const used = new Set(), addRows = [];
+  let same = 0;
+  for (const r of curRows){
+    const k = sig(r, ks), at = (where.get(k) || []).find(i => !used.has(i));
+    if (at != null){ used.add(at); same++; continue; }
+    if (dels.get(k) > 0){ dels.set(k, dels.get(k) - 1); same++; continue; }
+    // 기존 칸 차례로 옮긴다(칸 구성이 다르면 공통 칸만 — 그때는 합치기에 쓰지 않는다)
+    const x = lo.map((_, j) => inOrder ? (r.x || [])[j] ?? '' : map[j] >= 0 ? (r.x || [])[map[j]] ?? '' : '');
+    addRows.push({ g: r.g, c: r.c, n: r.n, nm: r.nm || '', ...(r.b ? { b: r.b } : {}), ...(r.s ? { s: r.s } : {}), ...(x.some(Boolean) ? { x } : {}) });
+  }
+  const goneRows = oldRows.filter((_, i) => !used.has(i));
+  const cnt = list => { const m = new Map(); for (const r of list) m.set(stu(r), (m.get(stu(r)) || 0) + 1); return m; };
+  const ga = cnt(goneRows), aa = cnt(addRows);
+  let pairs = 0;
+  for (const [k, n] of ga) pairs += Math.min(n, aa.get(k) || 0);
+  return { cols, onlyOld: (old.extra || []).filter((l, j) => l && map[j] < 0 && !inOrder), onlyCur: (cur.extra || []).filter((l, k) => l && !taken.has(k) && !inOrder),
+    oldN: oldRows.length, curN: curRows.length, same, add: addRows.length, gone: goneRows.length, pairs, addRows, goneRows };
+}
+// 합치기 — 기존 활동(id · 시트 이름 · 양식 그대로)에 이 파일에만 있는 줄을 뒤에 더한 「기존 활동의 다음 판」 을 만든다.
+// 올리기는 이것을 기존 활동이 바뀐 것으로 다룬다(도장 · 관리자가 고친 줄 다시 입히기 · 줄마다 바뀐 때 — sgbStamp · sgbRowFixUpload · sgbRowUpdUpload).
+// 그래서 줄은 엑셀 그대로(고치기 전)의 모양으로 되돌려 넣는다: 고친 줄 → 원래 줄(올리기가 다시 고친다), 지운 줄 → 원래 줄(올리기가 다시 지운다)
+function sgbLookMerge(old, oldRows, diff, file){
+  const fixBy = new Map((old.rowFix || []).map(f => [f.o, f]));
+  const sorted = oldRows.every(r => r.i != null) ? [...oldRows].sort((p, q) => p.i - q.i) : oldRows;
+  const rows = [];
+  let top = -1;
+  sorted.forEach((r, k) => { const f = r.o ? fixBy.get(r.o) : null, i = r.i ?? k; rows.push(sgbRowMake(f?.orig || r, old.id, i)); top = Math.max(top, i); });
+  for (const f of old.rowFix || []) if (f.del && f.orig) rows.push(sgbRowMake(f.orig, old.id, ++top));
+  for (const r of diff.addRows) rows.push(sgbRowMake(r, old.id, ++top));
+  const { parts, ver, srcHash, rowFix, hash, count, byClass, ...rest } = old;
+  return { act: sgbActRecount({ ...rest, ...(file ? { file } : {}) }, rows), rows };
 }
 
 // 이번 파일 + 남기기로 한 옛 활동(줄은 saenggibuAct 에서 읽어 온 것)·옛 창체 일정 → 하나로.
@@ -5166,6 +5239,41 @@ function upItem(x, extra = '', cols = false){
     <span style="color:var(--ink-soft)">· ${esc(x.dept)} · ${extra || cntOf(x) + '건'} · ${esc(x.sheet)}</span>${
     cols && x.kind !== 'sch' ? `<div class="up-cols">${esc(colsTxt(x))}</div>` : ''}</div>`;
 }
+// 활동명이 같은 기존 활동이 있을 때 — 줄 단위로 맞댄 건수와, 고르면 어떻게 되는지를 그 건수로 풀어 쓴다
+// (선생님 2026-12-21 「따로 추가가 정확히 뭔지 분간이 안 돼 · 새 판이라고 해도 합쳐지지 기존 게 지워지니 · 중복된 거 제외하고 합치기 · 내가 정할 수 있게 정보를」).
+// 미리 골라 두는 것: 겹치는 줄이 없으면 따로 추가(이름만 같은 다른 자료 — 학급 임원 시트에 '학생회 임원' 이 복사돼 온 일이 있었다),
+// 기존 줄이 이 파일에 다 있으면 합치기(잃는 줄이 없다). 기존에만 있는 줄이 있으면 골라 두지 않는다 — 고르기 전에는 올리지 않는다(doUpload)
+function lookHtml(l){
+  const d = l.diff, id = esc(l.cur.id), N = v => Number(v).toLocaleString() + '건';
+  const vol = sgbIsVolunteer(l.cur) || sgbIsVolunteer(l.old);
+  const head = `⚠ 이미 올라와 있는 「${esc(l.old.title)}」(${esc(l.old.sheet)})와 활동명이 같습니다 — 어떻게 올릴지 골라 주세요`;
+  const opt = (v, name, txt, on, off = '') => `<label class="look-opt${off ? ' off' : ''}"><input type="radio" name="like:${id}" data-pick="like:${id}" value="${v}"${on ? ' checked' : ''}${off ? ' disabled' : ''}>
+    <span><b>${name}</b> — ${txt}${off ? ` <span class="d">(${esc(off)})</span>` : ''}</span></label>`;
+  if (!d) return `<div class="look" data-look="${id}"><div class="look-h">${head}</div>
+    <div class="look-n">기존 자료를 읽지 못해 줄 단위로 맞대 보지 못했습니다${l.err ? `(${esc(l.err)})` : ''}. 파일을 다시 고르면 다시 맞대 봅니다 — 합치기는 맞대 본 뒤에만 됩니다.</div>
+    ${opt('swap', '이걸로 교체', '기존 것을 빼고 이 파일로 바꿉니다. 기존에만 있던 줄은 사라집니다.', false)}
+    ${opt('new', '따로 추가', '기존 것은 그대로 두고, 이 파일을 같은 이름의 다른 활동으로 하나 더 올립니다. 같은 내용이 들어 있으면 두 번 보입니다.', true)}</div>`;
+  const pre = d.same === 0 ? 'new' : d.gone === 0 && d.cols !== 'diff' ? 'merge' : '';
+  const why = d.same === 0 ? '겹치는 줄이 없습니다 — 이름만 같은 다른 자료로 보여 「따로 추가」 를 골라 두었습니다. 같은 활동에 줄을 더하는 것이면 「합치기」 를 고르세요.'
+    : d.gone === 0 ? (d.cols === 'diff' ? '기존 줄이 이 파일에 모두 들어 있습니다(공통 칸 기준). 칸 구성이 달라 골라 두지 않았습니다.'
+      : '기존 줄이 이 파일에 모두 들어 있어 잃는 줄이 없습니다 — 「합치기」 를 골라 두었습니다.')
+    : `기존에만 있는 줄이 있어 골라 두지 않았습니다.${d.pairs ? ` 그 가운데 ${N(d.pairs)}은 같은 학생의 줄이 이 파일에 따로 있습니다 — 고쳐 쓴 줄로 보입니다(그렇다면 「이걸로 교체」 가 맞습니다).` : ''}`;
+  const rowTxt = r => { const t = [r.b, r.s, ...(r.x || [])].map(v => String(v ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(' · ');
+    return `<div><b>${esc(r.g)}-${esc(r.c)}-${esc(r.n)}</b> ${esc(r.nm || '')} <span class="d">${esc(t.length > 90 ? t.slice(0, 90) + '…' : t)}</span></div>`; };
+  const list = (label, rows) => rows.length ? `<details><summary>${label} ${N(rows.length)} 보기</summary><div class="look-rows">${rows.slice(0, 50).map(rowTxt).join('')}
+      ${rows.length > 50 ? `<div class="d">… ${N(rows.length - 50)} 더</div>` : ''}</div></details>` : '';
+  return `<div class="look" data-look="${id}">
+    <div class="look-h">${head}</div>
+    <div class="look-n">기존 ${N(d.oldN)} · 이 파일 ${N(d.curN)}을 줄 단위로 맞대 봤습니다 — <b>같은 줄 ${N(d.same)}</b> · <b>이 파일에만 있는 줄 ${N(d.add)}</b> · <b>기존에만 있는 줄 ${N(d.gone)}</b></div>
+    ${d.cols === 'diff' ? `<div class="d">칸 구성이 다릅니다(공통 칸으로 맞대 봤습니다)${d.onlyOld.length ? ` — 기존에만 있는 칸: ${esc(d.onlyOld.join(' · '))}` : ''}${d.onlyCur.length ? ` — 이 파일에만 있는 칸: ${esc(d.onlyCur.join(' · '))}` : ''}</div>` : ''}
+    ${opt('merge', '합치기', `기존 ${N(d.oldN)}은 그대로 두고, 이 파일에만 있는 ${N(d.add)}을 더합니다 → 모두 ${N(d.oldN + d.add)}. 같은 줄은 한 번만 남습니다.${d.pairs ? ' 고쳐 쓴 줄은 옛 줄과 고친 줄이 둘 다 남습니다.' : ''}`,
+      pre === 'merge', d.cols === 'diff' ? '칸 구성이 달라 합칠 수 없습니다' : '')}
+    ${opt('swap', '이걸로 교체', `기존 것을 빼고 이 파일 ${N(d.curN)}으로 바꿉니다. ${d.gone ? `기존에만 있는 ${N(d.gone)}이 사라집니다.` : '사라지는 줄은 없습니다.'}`, pre === 'swap')}
+    ${opt('new', '따로 추가', `기존 ${N(d.oldN)}은 그대로 두고, 이 파일 ${N(d.curN)}을 같은 이름의 다른 활동으로 하나 더 올립니다. ${d.same
+      ? `같은 줄 ${N(d.same)}이 두 번 보입니다${vol ? '(봉사 시간도 두 번 더해집니다)' : ''}.` : '겹치는 줄은 없습니다.'}`, pre === 'new')}
+    <div class="look-why">${why}</div>
+    ${list('기존에만 있는 줄', d.goneRows)}${list('이 파일에만 있는 줄', d.addRows)}</div>`;
+}
 $('upFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) previewFile(f); };
 const me = () => fbAuth.currentUser?.email || '';
 const whoTxt = email => !email ? '' : email === ADMIN_EMAIL ? '관리자' : email.split('@')[0];
@@ -5200,6 +5308,12 @@ async function previewFile(f){
     try { dirtyNow = (await getDoc(doc(fbDb, 'saenggibu', 'dirty'))).data() || null; } catch (e) {}
     const cmp = sgbCompare(oldMeta, parsed);
     const look = sgbLookalikes(cmp);
+    // 활동명이 같은 기존 활동 — 그 활동의 줄을 읽어 줄 단위로 맞대 본다(같은 줄 · 이 파일에만 · 기존에만). 못 읽으면 건수 없이 묻는다
+    for (const l of look){
+      p.innerHTML = '기존 자료와 맞대 보는 중…';
+      try { l.oldRows = await sgbLoadRows(sgbIo(), l.old); l.diff = sgbLookDiff(l.old, l.oldRows, l.cur, parsed.actRows.get(l.cur.id) || []); }
+      catch (err) { l.err = err.message || String(err); }
+    }
     // 반·번호·이름 맞추기 — 학교 명렬(교사 읽기 가능)과. 못 읽으면 시트끼리.
     let roster = [], changed = [];
     try { const rs = await getDoc(doc(fbDb, 'students', 'main')); roster = rs.exists() ? (rs.data().students || []) : []; } catch (e) {}
@@ -5207,6 +5321,8 @@ async function previewFile(f){
     const misAll = sgbMismatches(parsed.activities, parsed.actRows, roster, changed);
     const mis = misAll.filter(m => !m.moved), moved = misAll.filter(m => m.moved);
     const admin = isAdmin(), mine = me();
+    // 「이 파일에 없는 기존 자료」 — 활동명이 같아 위에서 따로 고르는 것(합치기 · 교체 · 따로 추가)은 뺀다. 같이 세면 「그대로 둡니다」 가 그 활동을 가리켜 헷갈린다
+    const missOther = cmp.missing.filter(x => !look.some(l => l.old === x.old));
     // 남(관리자 아닌 다른 교사)이 올린 활동을 바꾸려 할 때 — 관리자가 아니면 묻고, 기본은 건너뛰기.
     // 관리자가 올려 둔 것(지금까지의 합본)은 부서가 고쳐 내는 게 맞으니 묻지 않는다.
     const foreign = x => !admin && x.old.by && x.old.by !== mine && x.old.by !== ADMIN_EMAIL;
@@ -5232,7 +5348,7 @@ async function previewFile(f){
         ${clash.length ? `<li id="upClash" class="err">꼬리표와 ⊙ 입력 영역이 다른 시트 — 꼬리표대로 읽었습니다. 맞는지 보세요:
           ${clash.map(a => `${esc(a.sheet)} (입력 영역 「${esc(a.area)}」)`).join(', ')}</li>` : ''}
       </ul>
-      ${admin && cmp.missing.length ? `<div class="sec up-mode" id="upMode"><b>올리는 방식</b>
+      ${admin && missOther.length ? `<div class="sec up-mode" id="upMode"><b>올리는 방식</b>
           <label><input type="radio" name="upMode" value="add" checked> 추가·수정 <span class="d">— 이 파일에 없는 기존 시트는 그대로</span></label>
           <label><input type="radio" name="upMode" value="replace"> 전체 바꾸기 <span class="d">— 이 파일에 없는 기존 시트는 지움(합본)</span></label></div>` : ''}
       ${odd.length ? `<div class="sec miss" id="upOdd"><b>⚠ 확인할 시트 ${odd.length}개</b>
@@ -5250,18 +5366,18 @@ async function previewFile(f){
             ${mis.length > 50 ? `<div class="d">… ${mis.length - 50}건 더</div>` : ''}</div></div>` : ''}
       ${moved.length ? `<div class="sec d" id="upMoved">학적 변동(전출·자퇴) 학생의 기록 ${moved.length}건 — 떠나기 전 학번이라 확인할 필요는 없습니다.</div>` : ''}
       ${cmp.added.length ? `<div class="sec" id="upAdded"><b>새로 추가 ${cmp.added.length}</b>
-        <div class="acts-sum">${cmp.added.map(x => { const l = look.find(l => l.cur === x.cur);
-          return upItem({ ...x.cur, kind: x.kind }, '', true) + (l ? `<label class="pick warn">⚠ 기존 「${esc(l.old.title)}」(${esc(l.old.sheet)})의 새 판인가요?
-            <select data-pick="like:${esc(x.cur.id)}"><option value="new">따로 추가</option><option value="swap">기존 것을 이걸로 바꾸기</option></select></label>` : ''); }).join('')}</div></div>` : ''}
+        <div class="acts-sum">${cmp.added.map(x => upItem({ ...x.cur, kind: x.kind }, '', true)
+          + (look.some(l => l.cur === x.cur) ? '<div class="up-cols warn">⚠ 활동명이 같은 기존 활동이 있습니다 — 아래에서 어떻게 올릴지 골라 주세요</div>' : '')).join('')}</div>
+        ${look.map(lookHtml).join('')}</div>` : ''}
       ${cmp.changed.length ? `<div class="sec" id="upChanged"><b>내용이 바뀜 ${cmp.changed.length}</b> <span style="color:var(--ink-soft)">— 이 파일 것으로 바꿉니다</span>
         <div class="acts-sum">${cmp.changed.map(x => upItem({ ...x.cur, kind: x.kind }, `${cntOf(x.old)}건 → ${cntOf(x.cur)}건`, true)
           + (foreign(x) ? `<label class="pick warn">⚠ ${esc(whoTxt(x.old.by))} 선생님이 올린 활동입니다${x.old.upd ? '(' + fmtAt(x.old.upd) + ')' : ''}
               <select data-pick="chg:${x.kind}:${esc(x.cur.id)}"><option value="skip">건너뛰기(그대로 둠)</option><option value="put">이 파일 것으로 바꾸기</option></select></label>`
             : byTxt(x.old) ? `<div class="up-cols">${byTxt(x.old)}</div>` : '')).join('')}</div></div>` : ''}
       ${cmp.same.length ? `<div class="sec" style="color:var(--ink-soft)">그대로 ${cmp.same.length}</div>` : ''}
-      ${cmp.missing.length ? `<div class="sec" id="upMissing">이 파일에 없는 기존 자료 ${cmp.missing.length}개 — <span id="upMissHow">그대로 둡니다</span>
+      ${missOther.length ? `<div class="sec" id="upMissing">이 파일에 없는 기존 자료 ${missOther.length}개 — <span id="upMissHow">그대로 둡니다</span>
           ${admin ? `<div id="upMissList" style="display:none;"><div class="row"><button type="button" class="btn" id="missKeepAll">모두 남기기</button></div>
-            <div class="acts-sum">${cmp.missing.map(x => `<label class="miss-row">
+            <div class="acts-sum">${missOther.map(x => `<label class="miss-row">
               <select data-pick="miss:${x.kind}:${esc(x.old.id)}" aria-label="${esc(x.old.title)} 지울지 남길지">
                 <option value="del">지우기</option><option value="keep">남기기</option></select>
               ${upItem({ ...x.old, kind: x.kind })}</label>`).join('')}</div></div>` : ''}
@@ -5399,41 +5515,63 @@ async function doUpload(){
   const msg = $('upMsg'), go = $('upGo'), panel = $('upPanel');
   const pick = {};
   panel.querySelectorAll('select[data-pick]').forEach(sel => { pick[sel.dataset.pick] = sel.value; });
+  panel.querySelectorAll('input[type=radio][data-pick]:checked').forEach(r => { pick[r.dataset.pick] = r.value; });
+  // 활동명이 같은 기존 활동 — 합칠지 · 교체할지 · 따로 추가할지 고르기 전에는 올리지 않는다(기존에만 있는 줄이 있으면 미리 골라 두지 않는다)
+  const unpicked = look.find(l => !pick[`like:${l.cur.id}`]);
+  if (unpicked){
+    msg.innerHTML = `<span class="err">「${esc(unpicked.cur.title)}」 — 활동명이 같은 기존 활동이 있습니다. 합치기 · 이걸로 교체 · 따로 추가 가운데 골라 주세요.</span>`;
+    [...panel.querySelectorAll('.look')].find(el => el.dataset.look === unpicked.cur.id)?.scrollIntoView({ block: 'center' });
+    return;
+  }
   const rep = isAdmin() && panel.querySelector('input[name="upMode"]:checked')?.value === 'replace';
   const skip = cmp.changed.filter(x => pick[`chg:${x.kind}:${x.cur.id}`] === 'skip');          // 남의 활동 — 그대로 둠
-  const swap = look.filter(l => pick[`like:${l.cur.id}`] === 'swap');                          // 이름 바꿔 낸 새 판
-  const gone = rep ? cmp.missing.filter(x => pick[`miss:${x.kind}:${x.old.id}`] !== 'keep') : [];   // 전체 바꾸기에서 지울 것
+  const swap = look.filter(l => pick[`like:${l.cur.id}`] === 'swap');                          // 이걸로 교체 — 기존 것을 빼고 이 파일 것으로
+  const merge = look.filter(l => pick[`like:${l.cur.id}`] === 'merge' && l.diff && l.diff.cols !== 'diff');   // 합치기 — 기존 활동에 이 파일에만 있는 줄을 더함
+  // 전체 바꾸기에서 지울 것 — 활동명이 같아 위에서 따로 고른 기존 활동은 그 고른 대로(여기서 지우지 않는다)
+  const gone = rep ? cmp.missing.filter(x => !look.some(l => l.old === x.old) && pick[`miss:${x.kind}:${x.old.id}`] !== 'keep') : [];
   if (gone.length && !confirm(`이 파일에 없는 기존 시트 ${gone.length}개를 지웁니다.\n(${gone.slice(0, 5).map(x => x.old.title).join(', ')}${gone.length > 5 ? ' …' : ''})\n계속할까요?`)) return;
   go.disabled = true;
   try {
-    const skipCur = new Set(skip.map(x => x.cur)), swapCur = new Set(swap.map(l => l.cur));
-    const swapOld = new Set(swap.map(l => l.old)), goneOld = new Set(gone.map(x => x.old));
-    const p2 = { ...parsed, activities: parsed.activities.filter(a => !skipCur.has(a)), schedules: parsed.schedules.filter(a => !skipCur.has(a)) };
+    const skipCur = new Set(skip.map(x => x.cur)), swapCur = new Set(swap.map(l => l.cur)), mergeCur = new Set(merge.map(l => l.cur));
+    // 합치기 — 이 파일의 시트 대신 「기존 활동 + 이 파일에만 있는 줄」 을 기존 활동이 바뀐 것으로 올린다(sgbLookMerge — id · 시트 이름 · 양식은 기존 것).
+    // 더할 줄이 없으면(이 파일이 기존 것과 같거나 그 일부) 아무것도 바꾸지 않는다 — 기존 것을 그대로 남긴다
+    const merged = merge.filter(l => l.diff.add > 0).map(l => ({ l, ...sgbLookMerge(l.old, l.oldRows, l.diff, file) }));
+    const swapOld = new Set([...swap.map(l => l.old), ...merged.map(m => m.l.old)]), goneOld = new Set(gone.map(x => x.old));
+    const actRows2 = new Map(parsed.actRows);
+    for (const l of merge) actRows2.delete(l.cur.id);
+    for (const m of merged) actRows2.set(m.act.id, m.rows);
+    const p2 = { ...parsed, actRows: actRows2, activities: [...parsed.activities.filter(a => !skipCur.has(a) && !mergeCur.has(a)), ...merged.map(m => m.act)],
+      schedules: parsed.schedules.filter(a => !skipCur.has(a)) };
     const keep = [...skip.map(x => ({ kind: x.kind, old: x.old })), ...cmp.missing.filter(x => !swapOld.has(x.old) && !goneOld.has(x.old))];
-    // 올린 사람·날짜 — 새 판으로 바꾼 것은 '바뀜'(처음 날짜는 옛것)
-    const c2 = { added: cmp.added.filter(x => !swapCur.has(x.cur)), same: cmp.same,
-      changed: [...cmp.changed.filter(x => !skipCur.has(x.cur)), ...swap.map(l => ({ kind: 'act', cur: l.cur, old: l.old }))] };
+    // 올린 사람·날짜 — 교체하거나 합친 것은 '바뀜'(처음 날짜는 옛것)
+    const c2 = { added: cmp.added.filter(x => !swapCur.has(x.cur) && !mergeCur.has(x.cur)), same: cmp.same,
+      changed: [...cmp.changed.filter(x => !skipCur.has(x.cur)), ...swap.map(l => ({ kind: 'act', cur: l.cur, old: l.old })),
+        ...merged.map(m => ({ kind: 'act', cur: m.act, old: m.l.old }))] };
     sgbStamp(c2, me(), new Date().toISOString());
     const p3a = sgbRowFixUpload(p2);           // 관리자가 고친 줄 — 원래 줄이 그대로인 것은 다시 입힌다
     // 학생 줄마다 바뀐 때(u) — 다시 올린 활동(바뀜·그대로)의 옛 줄과 맞댄다. 못 읽은 활동은 u 를 달지 않고 그대로 올린다
     msg.textContent = '바뀐 학생 줄 찾는 중…';
     const oldRows = {};
-    for (const x of [...c2.changed, ...c2.same].filter(x => x.kind === 'act' && p3a.activities.some(a => a.id === x.cur.id))){
+    for (const m of merged) oldRows[m.act.id] = m.l.oldRows;   // 미리보기 때 읽어 둔 것(그 사이 바뀌었으면 올리기가 거절한다 — metaAt)
+    for (const x of [...c2.changed, ...c2.same].filter(x => x.kind === 'act' && !oldRows[x.cur.id] && p3a.activities.some(a => a.id === x.cur.id))){
       try { oldRows[x.cur.id] = await sgbLoadRows(sgbIo(), x.old); } catch (e) {}
     }
     const p3 = sgbRowUpdUpload(p3a, oldRows, new Date().toISOString());
     // 차례 — 이름이 바뀐 짝은 옛 자리에(목록 끝으로 밀리지 않게)
     const ren = new Map([...c2.changed, ...c2.same].filter(x => x.old.id !== x.cur.id).map(x => [x.old.id, x.cur.id]));
     const order = (cmp.old?.order || [...(cmp.old?.activities || []), ...(cmp.old?.schedules || [])].map(a => a.id)).map(id => ren.get(id) || id);
-    const skipIds = new Set(skip.map(x => x.cur.id));
+    const skipIds = new Set([...skip.map(x => x.cur.id), ...merge.map(l => l.cur.id)]);
     const forms2 = Object.fromEntries(Object.entries(forms || {}).filter(([id]) => !skipIds.has(id)));
+    // 합친 활동의 양식 — 기존 것을 그대로(안 넣으면 지워져 내려받을 때 단순한 표가 된다)
+    for (const m of merged){ try { const fm = await sgbIo().get(sgbFmtPath(m.l.old)); if (fm) forms2[m.act.id] = fm; } catch (e) {} }
     const t = a => a.title || a.sheet;
     const res = await sgbCommit({ parsed: p3, keep, forms: forms2, order, file, roster, changed, metaAt,
       log: { file, added: c2.added.map(x => t(x.cur)), changed: c2.changed.map(x => t(x.cur)), removed: gone.map(x => t(x.old)), skipped: skip.map(x => t(x.cur)) } },
       txt => { msg.textContent = txt; });
     _pending = null;
     panel.innerHTML = `✅ 올렸습니다 — 추가 ${c2.added.length} · 바뀜 ${c2.changed.length} · 남김 ${keep.length - skip.length} · 지움 ${gone.length}${skip.length ? ` · 건너뜀 ${skip.length}` : ''}
-      <span style="color:var(--ink-soft)">(문서 ${res.writes}개 쓰고 ${res.dels}개 지움)</span>${commitNote(res)}
+      <span style="color:var(--ink-soft)">(문서 ${res.writes}개 쓰고 ${res.dels}개 지움)</span>${merge.length ? `<div class="d" id="upMerged">합치기 — ${merge.map(l =>
+        `「${esc(l.old.title)}」 에 ${l.diff.add.toLocaleString()}건 더함(같은 줄 ${l.diff.same.toLocaleString()}건은 그대로)`).join(' · ')}</div>` : ''}${commitNote(res)}
       <button type="button" class="btn" onclick="this.parentNode.style.display='none'">닫기</button>`;
     await loadMeta();
     render();
