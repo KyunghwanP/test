@@ -184,6 +184,14 @@ const FILE_W3 = await oneSheet('vol-w3.xlsx', [['2학기 봉사활동 내역 (3)
   [2, 1, 1, 2, '최다온', '2026.10.31.', '2026.10.31.', 3, '생태 정화 활동'],
   [3, 1, 1, 2, '최다온', '2026.11.20.', '2026.11.20.', 4, '도서관 정리'],            // 고친 줄(2 → 4시간)
   [4, 1, 1, 1, '김가람', '2026.12.01.', '2026.12.01.', 1, '급식 도우미']]]]);          // 새 줄
+// 한 칸에 회차가 줄바꿈으로 여러 개인데 줄 사이를 한 줄씩 띄어 쓴 칸(선생님 2026-12-22 화면 — 프로젝트 봉사: 날짜 7줄 · 시간 7줄 · 활동내용은 빈 줄을 끼워 13줄)
+const PJ_DAYS = ['2026.03.11.', '2026.03.18.', '2026.03.25.', '2026.04.01.', '2026.04.08.', '2026.05.20.', '2026.06.10.'];
+const PJ_WHAT = ['주제를 정함', '기획안을 씀', '대본을 씀', '인터뷰를 함', '영상을 찍음', '영상을 편집함', '캠페인을 펼침'];
+const FILE_PJ = await oneSheet('vol-pj.xlsx', [['<누>창의(프로젝트 봉사)', [
+  ['창의교육부', null, null, '⊙ 활  동  명:', null, '프로젝트 봉사활동 실적'], [null, null, null, '⊙ 입력 영역:', null, '봉사활동 누가기록'],
+  ['연번', '학년', '반', '번호', '성명', '정규 동아리명', '교시', '시작일자', '요일', '활동내용', '시간', '봉사활동영역', '학교/개인', '장소/기관명'],
+  [1, 1, 1, 1, '김가람', '창공', Array(7).fill('6').join('\n'), PJ_DAYS.join('\n'), Array(7).fill('수').join('\n'), PJ_WHAT.join('\n\n'), Array(7).fill('1').join('\n'),
+    '캠페인활동', '학교', '영남고등학교']]]]);
 // 파일 이름은 영문으로 — Playwright 가 괄호·한글이 섞인 이름은 조용히 못 넘긴다(파일 0개)
 const FILE1 = await xlsxFile('sgb-4.xlsx');
 const FILE2 = await xlsxFile('sgb-5.xlsx', { dropOfficers: true, robotText: '로봇 코딩 캠프에서 센서 제어를 익히고 발표함.' });
@@ -285,6 +293,23 @@ check('칸 맞추기 — 내용·영역·학교/개인·장소·시간(프로젝
   && vrows[1].end === '2026.04.10.' && vrows[0].end === '', vrows);
 check('시간 누계 1 → 5 → 6', vrows.map(r => r.total).join() === '1,5,6');
 check('봉사가 아닌 활동은 안 들어간다', !vrows.some(r => r.srcId === 'v3'));
+{
+  // 신고(선생님 2026-12-22): 프로젝트 봉사 한 칸에 7회차 — 날짜 7줄 · 시간 7줄인데 활동내용은 줄마다 한 줄씩 띄어 써서 13줄.
+  // 가장 긴 13줄을 회차 수로 삼아 13줄로 쪼개졌고, 날짜 · 시간은 첫 줄에만 붙어 나머지 6시간이 누계에서 빠졌다(7시간이 1시간으로). 「빈 줄은 무시하면 될 것 같은데」
+  const days = ['2026.03.11.', '2026.03.18.', '2026.03.25.', '2026.04.01.', '2026.04.08.', '2026.05.20.', '2026.06.10.'];
+  const what = ['주제를 정함', '기획안을 씀', '대본을 씀', '인터뷰를 함', '영상을 찍음', '영상을 편집함', '캠페인을 펼침'];
+  const of2 = id => ({ v2: VP })[id], rep = (v, n) => Array(n).fill(v).join('\n');
+  const v7 = P.sgbVolunteerRows([{ a: 'v2', x: ['창공', rep('6', 7), days.join('\n'), rep('수', 7), what.join('\n\n'), rep('1', 7), '캠페인활동', '학교', '영남고등학교'] }], of2);
+  const show = rs => rs.map(r => [r.start, r.hours, r.content, r.total]);
+  check('줄 사이를 한 줄씩 띄어 쓴 칸(날짜 7줄 · 시간 7줄 · 내용은 빈 줄을 끼워 13줄) → 7회차(13줄로 쪼개지지 않는다)', v7.length === 7, show(v7));
+  check('— 회차마다 날짜 · 내용 · 시간이 제 짝으로', v7.map(r => r.start).join() === days.join() && v7.map(r => r.content).join() === what.join() && v7.every(r => r.hours === '1'), show(v7));
+  check('— 시간 누계가 7(예전에는 첫 줄의 1시간만 세었다), 영역 · 장소는 회차마다 되풀이', v7.at(-1).total === 7 && v7.every(r => r.area === '캠페인활동' && r.place === '영남고등학교'), show(v7));
+  const vCr = P.sgbVolunteerRows([{ a: 'v2', x: ['창공', '6\r\n6\r\n', '2026.03.11.\r\n2026.05.20.\r\n', '수\r\n수', '주제 선정\r\n\r\n결과 정리\r\n\r\n', '1\r\n1\r\n', '캠페인활동', '학교', '영남고등학교'] }], of2);
+  check('— 윈도 줄바꿈 · 칸 끝의 빈 줄도 회차로 세지 않는다(2회차 · 누계 2)', vCr.length === 2 && vCr.map(r => r.content).join() === '주제 선정,결과 정리' && vCr.at(-1).total === 2, show(vCr));
+  const vHole = P.sgbVolunteerRows([{ a: 'v2', x: ['창공', rep('6', 3), '2026.03.11.\n2026.03.18.\n2026.03.25.', rep('수', 3), '주제 선정\n\n결과 정리', rep('1', 3), '캠페인활동', '학교', '영남고등학교'] }], of2);
+  check('— 빈 줄이 자리를 맞춘 것이면(날짜 3줄 · 시간 3줄 · 내용 3줄 가운데 둘째가 빈 줄) 그 자리 그대로: 3회차 · 둘째 내용만 비고 · 누계 3',
+    vHole.length === 3 && vHole.map(r => r.content).join('|') === '주제 선정||결과 정리' && vHole.at(-1).total === 3, show(vHole));
+}
 {
   const m = { g: 1, c: 1, n: 1, nm: '김철수', a: 'v1' };
   const vm = P.sgbVolunteerRows([{ a: 'v1', x: VA ? ['2026.04.10.', '', '4', '', '', '', '헌혈'] : [], _mis: m, _borrow: true }], id => ({ v1: VA })[id]);
@@ -2109,6 +2134,33 @@ console.log('\n[활동명이 같은 기존 활동 — 건수와 세 선택지]')
     check('오류 없음(같은 이름 둘)', p.errors.length === 0, p.errors);
     await p.context().close();
   }
+  STORE = saved;
+}
+// 3-3c1b 한 칸에 회차가 줄바꿈으로 여러 개 — 줄 사이를 한 줄씩 띄어 쓴 칸. 신고(선생님 2026-12-22): 봉사활동 누가기록 표가 13줄로 쪼개지고
+// 날짜 · 시간은 첫 줄에만 붙어 7시간이 1시간으로 세어졌다(「빈 줄은 무시하면 될 것 같은데」)
+console.log('\n[회차 — 빈 줄을 끼워 쓴 칸]');
+{
+  const saved = STORE;
+  STORE = { 'students/main': { students: ROSTER } };
+  const p = await openAs(KIM);
+  await p.waitForSelector('#upBtn');
+  await upload(p, FILE_PJ); await p.click('#upGo'); await done(p);
+  await p.click('#views [data-view="stu"]');
+  await p.click('.cls-pc .cl-item[data-k="1-1"]');
+  await p.click('#stus .stu[data-n="1"]');
+  await p.waitForSelector('#stuOut .card.vol', { timeout: 8000 }).catch(() => {});
+  const tb = await p.$$eval('#stuOut .card.vol table.neis tbody tr', trs => trs.map(tr => [...tr.cells].map(td => td.textContent.trim())));
+  check('봉사활동 누가기록 표 — 7회차가 7줄로(13줄로 쪼개지지 않는다), 줄마다 날짜 · 내용 · 시간이 제 짝', tb.length === 7
+    && tb.every((r, i) => r[0] === PJ_DAYS[i] && r[3] === PJ_WHAT[i] && r[6] === '1'), tb);
+  check('— 시간 누계 7 · 표 머리의 건수와 총 시간도 7(예전에는 첫 줄의 1시간만 세었다)', tb.at(-1)?.[7] === '7'
+    && (await txt(p, '#stuOut .card.vol .card-h .d')).includes('7건') && (await txt(p, '#stuOut .card.vol .card-h .d')).includes('총 7시간'), [tb.at(-1), await txt(p, '#stuOut .card.vol .card-h .d')]);
+  await p.click('#volSplitBtn');
+  const sh = await p.$$eval('#volSplit .sess thead th', ths => ths.map(t => t.textContent.trim()));
+  const sr = await p.$$eval('#volSplit .sess tbody tr', trs => trs.map(tr => [...tr.cells].map(td => td.textContent.trim())));
+  check('「활동별로 나눠 보기」 의 회차 표 — 활동내용 칸도 회차마다 들어간다(빈 줄 때문에 표에서 빠지지 않는다): 7줄',
+    sh.join() === '회차,교시,시작일자,요일,활동내용,시간' && sr.length === 7 && sr.every((r, i) => r[2] === PJ_DAYS[i] && r[4] === PJ_WHAT[i] && r[5] === '1'), [sh, sr]);
+  check('오류 없음(빈 줄을 끼워 쓴 칸)', p.errors.length === 0, p.errors);
+  await p.context().close();
   STORE = saved;
 }
 // 3-3c2 예전 합본의 시트(차수 붙음)를 부서가 차수 없이 다시 낸다 — 같은 활동으로 바뀌고 목록 자리도 그대로
