@@ -905,9 +905,10 @@ console.log('\n[학생 기준 수정 꼬리표]');
     && !parsed.actRows.get('z')[1].u);
   const F = P.sgbFreshRow, now = Date.parse('2026-11-30T09:00:00Z'), d = n => new Date(now - n * 864e5).toISOString(), a = { id: 'z' };
   check('학생 꼬리표 — 그 학생 줄이 바뀌었을 때만(u 없으면 없음)', F(a, { a: 'z', u: d(1) }, '1-1-2', {}, now) === 'mod' && F(a, { a: 'z' }, '1-1-1', {}, now) === '');
-  check('— 7일 안이면 봤어도, 7일이 지나면 그 학생 화면에서 본 뒤로는 안 보인다', F(a, { u: d(2) }, '1-1-2', { 'z@1-1-2': d(2) }, now) === 'mod'
-    && F(a, { u: d(10) }, '1-1-2', {}, now) === 'mod' && F(a, { u: d(10) }, '1-1-2', { 'z@1-1-2': d(10) }, now) === ''
-    && F(a, { u: d(10) }, '1-1-2', { 'z@1-1-3': d(10) }, now) === 'mod');
+  check('— 7일 안에 본 것은 회색 점, 7일이 지나고 본 것은 없음, 안 본 것은 담임이면 그대로 · 그 밖은 빨간 점(다른 학생을 본 것은 안 친다)',
+    F(a, { u: d(2) }, '1-1-2', { 'z@1-1-2': d(2) }, now) === 'seen' && F(a, { u: d(10) }, '1-1-2', { 'z@1-1-2': d(9) }, now) === ''
+    && F(a, { u: d(10) }, '1-1-2', {}, now, null, true) === 'mod' && F(a, { u: d(10) }, '1-1-2', {}, now) === 'dot'
+    && F(a, { u: d(10) }, '1-1-2', { 'z@1-1-3': d(9) }, now, null, true) === 'mod');
 }
 
 // ── 첫 화면(안내판) 새 소식 ── 선생님 2026-12-01 「최근」 은 둘 다 — 지난번에 본 뒤(새) + 최근 7일
@@ -935,33 +936,34 @@ console.log('\n[첫 화면 새 소식]');
     check('이번 배포 — 고른 활동만 배포한 때에 NEW · 수정, 배포 뒤에 또 바뀐 것은 고른 것이 아니라 그때 것으로',
       P.sgbRelKind(A.n1, rel) === 'new' && P.sgbRelKind(A.m1, rel) === 'mod' && P.sgbRelKind(A.o1, rel) === '' && P.sgbRelKind({ ...A.n1, upd: d(1) }, rel) === '');
     check('— 배포 앞에 바뀐(고르지 않은) 것은 새 소식 아님, 배포 뒤는 그대로', P.sgbEff(d(20), rel) === 0 && P.sgbEff(d(2), rel) === Date.parse(d(2)) && P.sgbEff(d(20), null) === Date.parse(d(20)));
-    check('— 활동 꼬리표: 1주일이 지나도 안 본 선생님에게는 NEW · 수정, 본 선생님에게는 없음, 고르지 않은 옛 것은 없음',
-      P.sgbFresh(A.n1, {}, now, rel) === 'new' && P.sgbFresh(A.m1, {}, now, rel) === 'mod' && P.sgbFresh(A.n1, { n1: A.n1.upd }, now, rel) === '' && P.sgbFresh(A.o1, {}, now, rel) === '');
+    check('— 활동 꼬리표: 1주일이 지나도 안 본 담임에게는 NEW · 수정(그 밖은 빨간 점), 본 선생님에게는 없음, 고르지 않은 옛 것은 없음',
+      P.sgbFresh(A.n1, {}, now, rel, true) === 'new' && P.sgbFresh(A.m1, {}, now, rel, true) === 'mod' && P.sgbFresh(A.n1, {}, now, rel) === 'dot'
+      && P.sgbFresh(A.n1, { n1: A.n1.upd }, now, rel, true) === '' && P.sgbFresh(A.o1, {}, now, rel, true) === '');
     check('— 학생 카드: 「NEW」 로 고른 활동은 NEW, 배포 뒤 처음 올라온 활동(7일 안)도 NEW, 고르지 않은 옛 것은 없음(선생님 2026-12-02 「기록에는 왜 안 뜨냐」)',
-      P.sgbFreshRow(A.n1, { a: 'n1' }, '1-1-1', {}, now, rel) === 'new' && P.sgbFreshRow(A.a2, { a: 'a2' }, '1-1-1', {}, now, rel) === 'new'
-      && P.sgbFreshRow(A.o1, { a: 'o1' }, '1-1-1', {}, now, rel) === '' && P.sgbFreshRow(A.n1, { a: 'n1' }, '1-1-1', { 'n1@1-1-1': d(1) }, now, rel) === '');
+      P.sgbFreshRow(A.n1, { a: 'n1' }, '1-1-1', {}, now, rel, true) === 'new' && P.sgbFreshRow(A.a2, { a: 'a2' }, '1-1-1', {}, now, rel, true) === 'new'
+      && P.sgbFreshRow(A.o1, { a: 'o1' }, '1-1-1', {}, now, rel, true) === '' && P.sgbFreshRow(A.n1, { a: 'n1' }, '1-1-1', { 'n1@1-1-1': d(1) }, now, rel, true) === '');
     {
       const V = { id: 'v1', tags: ['누'], title: '봉사활동 실적', since: d(60), upd: d(40) }, VN = { id: 'v2', tags: ['누'], title: '3학년 봉사활동', since: d(30), upd: d(30) };
       const rv = { at: d(10), new: ['v2'], mod: ['v1'] }, ofv = id => ({ v1: V, v2: VN })[id];
       check('봉사는 NEW 만(선생님 2026-12-02 「봉사활동엔 NEW 만 띄우자」) — 수정으로 골라도 · 학생 줄이 바뀌어도 수정 없음, NEW 는 그대로',
-        P.sgbFresh(V, {}, now, rv) === '' && P.sgbFresh(VN, {}, now, rv) === 'new' && P.sgbFreshRow(V, { a: 'v1', u: d(2) }, '1-1-1', {}, now, rv) === ''
-        && P.sgbFreshRow(VN, { a: 'v2' }, '1-1-1', {}, now, rv) === 'new' && P.sgbStuChip([{ a: 'v1', u: d(2) }], ofv, '', rv, now) === ''
-        && P.sgbStuChip([{ a: 'v1', u: d(2) }, { a: 'v2' }], ofv, '', rv, now) === 'new'
+        P.sgbFresh(V, {}, now, rv, true) === '' && P.sgbFresh(VN, {}, now, rv, true) === 'new' && P.sgbFreshRow(V, { a: 'v1', u: d(2) }, '1-1-1', {}, now, rv, true) === ''
+        && P.sgbFreshRow(VN, { a: 'v2' }, '1-1-1', {}, now, rv, true) === 'new' && P.sgbStuChip([{ a: 'v1', u: d(2) }], ofv, '', rv, now, true) === ''
+        && P.sgbStuChip([{ a: 'v1', u: d(2) }, { a: 'v2' }], ofv, '', rv, now, true) === 'new'
         && P.sgbHomeActs([V, VN], d(12), now, rv).map(x => x.a.id).join() === 'v2'
         && P.sgbHomeStus([{ key: '1-1-1', n: 1, nm: '가', items: [{ a: 'v1', u: d(1) }] }], '', now, rv, ofv).length === 0);
     }
     check('— 학생 카드: 「수정」 으로 고른 활동은 그 활동의 학생 모두 「수정」(안 본 동안), 본 뒤에는 없음',
-      P.sgbFreshRow(A.m1, { a: 'm1' }, '1-1-1', {}, now, rel) === 'mod' && P.sgbFreshRow(A.m1, { a: 'm1' }, '1-1-1', { 'm1@1-1-1': d(1) }, now, rel) === '');
+      P.sgbFreshRow(A.m1, { a: 'm1' }, '1-1-1', {}, now, rel, true) === 'mod' && P.sgbFreshRow(A.m1, { a: 'm1' }, '1-1-1', { 'm1@1-1-1': d(1) }, now, rel, true) === '');
     const I = (...xs) => xs.map(([a, u]) => ({ a, ...(u ? { u } : {}) }));
     check('명단 칩 — 학생마다: 고른 NEW 활동 → NEW, 고른 수정 → 수정, 배포 뒤 새 활동(7일 안) → NEW, 자기 줄만 바뀜 → 수정, 둘 다면 늦은 쪽',
-      P.sgbStuChip(I(['n1']), of, '', rel, now) === 'new' && P.sgbStuChip(I(['m1']), of, '', rel, now) === 'mod' && P.sgbStuChip(I(['a2']), of, '', rel, now) === 'new'
-      && P.sgbStuChip(I(['b2', d(2)]), of, '', rel, now) === 'mod' && P.sgbStuChip(I(['n1'], ['b2', d(2)]), of, '', rel, now) === 'mod' && P.sgbStuChip(I(['o1']), of, '', rel, now) === '');
-    check('— 1주일이 지난 칩은 그 학생 화면을 열어 보면 빠진다, 기준이 없으면 7일만(옛 자료에 칩이 몰리지 않게)',
-      P.sgbStuChip(I(['n1']), of, d(5), rel, now) === '' && P.sgbStuChip(I(['n1']), of, d(12), rel, now) === 'new' && P.sgbStuChip(I(['l1', d(20)]), of, '', null, now) === '');
+      P.sgbStuChip(I(['n1']), of, '', rel, now, true) === 'new' && P.sgbStuChip(I(['m1']), of, '', rel, now, true) === 'mod' && P.sgbStuChip(I(['a2']), of, '', rel, now, true) === 'new'
+      && P.sgbStuChip(I(['b2', d(2)]), of, '', rel, now, true) === 'mod' && P.sgbStuChip(I(['n1'], ['b2', d(2)]), of, '', rel, now, true) === 'mod' && P.sgbStuChip(I(['o1']), of, '', rel, now, true) === '');
+    check('— 1주일이 지난 칩은 그 학생 화면을 열어 보면 빠진다(소식보다 앞서 연 것은 안 친다), 기준이 없으면 7일만(옛 자료에 칩이 몰리지 않게)',
+      P.sgbStuChip(I(['n1']), of, d(5), rel, now, true) === '' && P.sgbStuChip(I(['n1']), of, d(12), rel, now, true) === 'new' && P.sgbStuChip(I(['l1', d(20)]), of, '', null, now, true) === '');
     check('명단 칩(읽기 없이) — 이번 배포 학생 표 · 명단의 nw(새 활동) · md(자기 줄 바뀜)로, 1주일 지나면 연 뒤에는 없음, 배포 앞의 옛 것은 없음',
-      P.sgbRosterChip({}, '1-1-1', '', { ...rel, stu: { '1-1-1': 'new' } }, now) === 'new' && P.sgbRosterChip({ md: d(2) }, '1-1-2', '', rel, now) === 'mod'
-      && P.sgbRosterChip({ nw: d(3) }, '1-1-3', '', rel, now) === 'new' && P.sgbRosterChip({ nw: d(30) }, '1-1-4', '', rel, now) === ''
-      && P.sgbRosterChip({}, '1-1-1', d(5), { ...rel, stu: { '1-1-1': 'mod' } }, now) === '');
+      P.sgbRosterChip({}, '1-1-1', '', { ...rel, stu: { '1-1-1': 'new' } }, now, true) === 'new' && P.sgbRosterChip({ md: d(2) }, '1-1-2', '', rel, now, true) === 'mod'
+      && P.sgbRosterChip({ nw: d(3) }, '1-1-3', '', rel, now, true) === 'new' && P.sgbRosterChip({ nw: d(30) }, '1-1-4', '', rel, now, true) === ''
+      && P.sgbRosterChip({}, '1-1-1', d(5), { ...rel, stu: { '1-1-1': 'mod' } }, now, true) === '');
     {
       const bp = { activities: [{ id: 'a1', since: d(2), title: '새 활동', tags: ['자'] }, { id: 'a2', since: d(30), title: '옛 활동', tags: ['진'] }], schedules: [],
         actRows: new Map([['a1', [{ g: 1, c: 1, n: 1, nm: '가', b: 'x' }]], ['a2', [{ g: 1, c: 1, n: 1, nm: '가', b: 'y', u: d(1) }, { g: 1, c: 1, n: 2, nm: '나', b: 'z', u: d(30) }]]]),
@@ -989,25 +991,25 @@ console.log('\n[첫 화면 새 소식]');
     }
     const acts = [{ ...A.n1, byClass: { '1-1': 3 } }, { ...A.m1, byClass: { '1-2': 1 } }, { ...A.o1, byClass: { '1-3': 2 } }];
     check('반 칩 — 그 반에 줄이 있는 활동으로(고른 NEW → NEW, 고른 수정 → 수정, 고르지 않은 옛 것 → 없음), 연 뒤에는 빠진다',
-      P.sgbClassChip('1-1', acts, '', rel, now) === 'new' && P.sgbClassChip('1-2', acts, '', rel, now) === 'mod' && P.sgbClassChip('1-3', acts, '', rel, now) === ''
-      && P.sgbClassChip('1-1', acts, d(1), rel, now) === '');
+      P.sgbClassChip('1-1', acts, '', rel, now, true) === 'new' && P.sgbClassChip('1-2', acts, '', rel, now, true) === 'mod' && P.sgbClassChip('1-3', acts, '', rel, now, true) === ''
+      && P.sgbClassChip('1-1', acts, d(1), rel, now, true) === '');
     const relNew = { at: d(2), new: ['n1'], mod: [] };
-    check('— 배포 뒤 1주일 안에는 본 선생님에게도, 안내판도 같은 기준', P.sgbFresh(A.n1, { n1: A.n1.upd }, now, relNew) === 'new'
+    check('— 배포 뒤 1주일 안에는 본 선생님에게 회색 점, 안내판도 같은 기준', P.sgbFresh(A.n1, { n1: A.n1.upd, 'n1@at': d(1) }, now, relNew) === 'seen'
       && P.sgbHomeActs([A.n1, A.o1], '', now, relNew).map(x => `${x.a.id}${x.kind}`).join() === 'n1new' && !P.sgbHomeAt(d(5), '', now, relNew));
   }
   check('우리 반 바뀐 학생 — 줄이 바뀐 때(u)로, 지난번 뒤 바뀐 학생 먼저 · 그다음 번호 차례, 7일 지난 학생은 빠진다',
     st.map(x => `${x.key}${x.isNew ? '새' : ''}`).join() === '1-1-1새,1-1-3' && st[0].acts.join() === 'p,q', st);
 }
 
-// ── 2-3d. 추가·수정 꼬리표 ── 7일은 모두에게, 그 뒤에는 안 본 선생님에게 볼 때까지
+// ── 2-3d. 추가·수정 꼬리표 ── 7일은 모두에게, 그 뒤에는 안 본 담임에게 볼 때까지(그 밖은 빨간 점 — 표는 2-3e)
 console.log('\n[추가·수정 꼬리표]');
 {
   const F = P.sgbFresh, now = Date.parse('2026-10-28T09:00:00Z'), d = n => new Date(now - n * 864e5).toISOString();
   check('올린 지 7일 안 — 추가(처음 날짜 = 바뀐 날짜) · 수정', F({ id: 'a', since: d(1), upd: d(1) }, {}, now) === 'new' && F({ id: 'a', since: d(30), upd: d(2) }, {}, now) === 'mod');
-  check('— 7일 안이면 이미 봤어도 보인다', F({ id: 'a', since: d(2), upd: d(2) }, { a: d(2) }, now) === 'new');
-  check('7일이 지나도 안 본 선생님에게는 보인다', F({ id: 'a', since: d(10), upd: d(10) }, {}, now) === 'new');
+  check('— 7일 안에 이미 봤으면 회색 점', F({ id: 'a', since: d(2), upd: d(2) }, { a: d(2) }, now) === 'seen');
+  check('7일이 지나도 안 본 담임에게는 그대로 보인다, 그 밖은 빨간 점', F({ id: 'a', since: d(10), upd: d(10) }, {}, now, null, true) === 'new' && F({ id: 'a', since: d(10), upd: d(10) }, {}, now) === 'dot');
   check('— 7일이 지나고 이미 봤으면 안 보인다', F({ id: 'a', since: d(10), upd: d(10) }, { a: d(10) }, now) === '');
-  check('— 본 뒤에 다시 바뀌었으면 다시 보인다(수정)', F({ id: 'a', since: d(30), upd: d(9) }, { a: d(20) }, now) === 'mod');
+  check('— 본 뒤에 다시 바뀌었으면 다시 보인다(수정)', F({ id: 'a', since: d(30), upd: d(9) }, { a: d(20) }, now, null, true) === 'mod' && F({ id: 'a', since: d(30), upd: d(3) }, { a: d(20) }, now) === 'mod');
   check('날짜가 없는 옛 기록은 꼬리표 없음', F({ id: 'a' }, {}, now) === '');
 }
 
@@ -1104,30 +1106,62 @@ console.log('\n[같은 활동명 — 줄 맞대기 · 합치기]');
   }
 }
 
-// ── 2-3e. 「본 것」 은 본 날의 다음 날부터 친다 ── 선생님 2026-12-17 「NEW 칩이 보자마자 꺼지지 말고 확인한 날 다음 날 꺼지게 —
-// 하나를 누르고 실수로 다른 학생을 누르면 사라져서 불편」. 날짜는 이 기기의 날짜(자정)로 가른다 — 어느 시간대에서 돌려도 같게 지역 시각으로 만든다
-console.log('\n[본 날의 다음 날부터 빠진다]');
+// ── 2-3e. 표시의 모양 — NEW · 수정 · 빨간 점 · 회색 점 ── 선생님과 표로 정함(2026-12-23). 부서 선생님은 반 학생을 일일이 열어 보지 않아 NEW 가 끝없이
+// 남았다 → 담임의 자기 반만 열어 볼 때까지, 그 밖은 1주일 NEW · 그 뒤 1주일 빨간 점. 열어 본 것은 회색 점(실수로 눌러도 어느 학생이었는지 알게 — 2026-12-17 신고).
+//                       자기 반(담임)                  그 밖(부서 선생님 · 관리자 · 담임이 남의 반을 볼 때)
+//   1주일 안 · 안 열어 봄   NEW                           NEW
+//   1주일 안 · 열어 봄      회색 점(1주일이 될 때까지)      회색 점(1주일이 될 때까지)
+//   1주일 뒤 · 안 열어 봄   NEW(열어 볼 때까지)            빨간 점(올라온 지 2주까지)
+//   1주일 뒤 · 열어 봄      회색 점(그날 밤 12시까지)       없음(바로)
+// 날짜는 이 기기의 날짜(자정)로 가른다 — 어느 시간대에서 돌려도 같게 지역 시각으로 만든다
+console.log('\n[표시의 모양 — NEW · 빨간 점 · 회색 점]');
 {
-  const at = (dd, h, mi = 0) => new Date(2026, 11, dd, h, mi), iso = x => x.toISOString();   // 12월 dd일 h시(이 기기 시각)
-  const now = at(17, 14).getTime();
-  const today = iso(at(17, 9)), justNow = iso(at(17, 13, 59)), midnight = iso(at(17, 0)), yest = iso(at(16, 23, 59));
-  check('sgbSeenAt — 오늘 본 것은 아직 안 본 것(0), 어제까지 본 것은 그때', P.sgbSeenAt(today, now) === 0 && P.sgbSeenAt(justNow, now) === 0
+  const at = (mo, dd, h, mi = 0) => new Date(2026, mo - 1, dd, h, mi), iso = x => x.toISOString();
+  const now = at(12, 17, 14).getTime();
+  const today = iso(at(12, 17, 9)), justNow = iso(at(12, 17, 13, 59)), midnight = iso(at(12, 17, 0)), yest = iso(at(12, 16, 23, 59));
+  check('sgbSeenAt(안내판의 「지난번」) — 오늘 본 것은 아직 안 본 것(0), 어제까지 본 것은 그때', P.sgbSeenAt(today, now) === 0 && P.sgbSeenAt(justNow, now) === 0
     && P.sgbSeenAt(midnight, now) === 0 && P.sgbSeenAt(yest, now) === Date.parse(yest) && P.sgbSeenAt('', now) === 0 && P.sgbSeenAt(undefined, now) === 0);
-  // 10일 전에 배포한 NEW · 수정 — 1주일이 지나 「확인할 때까지」 로 남아 있는 칩
-  const rel = { at: iso(at(7, 8)), new: ['n1'], mod: ['m1'], stu: { '1-1-1': 'new' } };
-  const N = { id: 'n1', since: iso(at(1, 9)), upd: iso(at(1, 9)) }, M = { id: 'm1', since: iso(new Date(2026, 9, 1)), upd: iso(at(1, 9)) };
+  const relOf = d => ({ at: iso(d), new: ['n1'], mod: ['m1'], stu: { '1-1-1': 'new' } });
+  const R2 = relOf(at(12, 15, 8)), R10 = relOf(at(12, 7, 8)), R20 = relOf(at(11, 27, 8));          // 배포한 지 2일 · 10일 · 20일
+  const N = { id: 'n1', since: iso(at(11, 1, 9)), upd: iso(at(11, 1, 9)), byClass: { '1-1': 2 } }, M = { id: 'm1', since: iso(at(10, 1, 9)), upd: iso(at(11, 1, 9)) };
   const of = id => ({ n1: N, m1: M })[id];
-  check('명단 칩 — 오늘 그 학생을 열어 봤어도 오늘은 그대로, 어제 열어 봤으면 없음',
-    P.sgbStuChip([{ a: 'n1' }], of, today, rel, now) === 'new' && P.sgbStuChip([{ a: 'n1' }], of, justNow, rel, now) === 'new'
-    && P.sgbStuChip([{ a: 'n1' }], of, yest, rel, now) === '' && P.sgbRosterChip({}, '1-1-1', today, rel, now) === 'new' && P.sgbRosterChip({}, '1-1-1', yest, rel, now) === '');
-  check('학생 화면의 줄(NEW · 수정) — 오늘 봤으면 오늘은 그대로, 어제 봤으면 없음',
-    P.sgbFreshRow(N, { a: 'n1' }, '1-1-1', { 'n1@1-1-1': today }, now, rel) === 'new' && P.sgbFreshRow(N, { a: 'n1' }, '1-1-1', { 'n1@1-1-1': yest }, now, rel) === ''
-    && P.sgbFreshRow(M, { a: 'm1' }, '1-1-1', { 'm1@1-1-1': today }, now, rel) === 'mod' && P.sgbFreshRow(M, { a: 'm1' }, '1-1-1', { 'm1@1-1-1': yest }, now, rel) === '');
-  check('활동 꼬리표 — 오늘 봤으면(본 때 「id@at」 이 오늘) 그대로, 어제 봤으면 없음, 본 때가 없는 옛 표시는 본 것으로',
-    P.sgbFresh(N, { n1: N.upd, 'n1@at': today }, now, rel) === 'new' && P.sgbFresh(N, { n1: N.upd, 'n1@at': yest }, now, rel) === ''
-    && P.sgbFresh(N, { n1: N.upd }, now, rel) === '');
-  check('반 칩도 같은 기준', P.sgbClassChip('1-1', [{ ...N, byClass: { '1-1': 2 } }], today, rel, now) === 'new'
-    && P.sgbClassChip('1-1', [{ ...N, byClass: { '1-1': 2 } }], yest, rel, now) === '');
+  // 다섯 곳이 모두 같은 답이어야 한다 — 명단(학생 문서로) · 명단(읽기 없이) · 활동별 목록 · 학생 화면의 줄 · 반
+  const every = (rel, seen, own) => { const r = [P.sgbStuChip([{ a: 'n1' }], of, seen, rel, now, own), P.sgbRosterChip({}, '1-1-1', seen, rel, now, own),
+    P.sgbFresh(N, seen ? { n1: N.upd, 'n1@at': seen } : {}, now, rel, own), P.sgbFreshRow(N, { a: 'n1' }, '1-1-1', seen ? { 'n1@1-1-1': seen } : {}, now, rel, own),
+    P.sgbClassChip('1-1', [N], seen, rel, now, own)]; return r.every(x => x === r[0]) ? r[0] : r; };
+  const HOME = true, OTHER = false;
+  check('1주일 안 · 안 열어 봄 → 담임도 그 밖도 NEW', every(R2, '', HOME) === 'new' && every(R2, '', OTHER) === 'new', [every(R2, '', HOME), every(R2, '', OTHER)]);
+  check('1주일 안 · 열어 봄 → 회색 점, 다음 날에도 그대로(1주일이 될 때까지)', [HOME, OTHER].every(o => every(R2, today, o) === 'seen' && every(R2, yest, o) === 'seen'),
+    [HOME, OTHER].map(o => [every(R2, today, o), every(R2, yest, o)]));
+  check('1주일 뒤 · 안 열어 봄 → 담임은 NEW 그대로(20일이 지나도), 그 밖은 빨간 점', every(R10, '', HOME) === 'new' && every(R20, '', HOME) === 'new' && every(R10, '', OTHER) === 'dot',
+    [every(R10, '', HOME), every(R20, '', HOME), every(R10, '', OTHER)]);
+  check('— 그 밖의 빨간 점은 올라온 지 2주까지(20일 된 것은 없음)', every(R20, '', OTHER) === '', every(R20, '', OTHER));
+  check('1주일 뒤 · 열어 봄 → 담임은 그날 밤 12시까지 회색 점(어제 본 것은 없음), 그 밖은 바로 없음',
+    every(R10, today, HOME) === 'seen' && every(R10, midnight, HOME) === 'seen' && every(R10, yest, HOME) === '' && every(R10, today, OTHER) === '' && every(R10, yest, OTHER) === '',
+    [every(R10, today, HOME), every(R10, midnight, HOME), every(R10, yest, HOME), every(R10, today, OTHER), every(R10, yest, OTHER)]);
+  // 꼭 맞는 때 — 7일 · 14일
+  const edge = (ms, own) => every(relOf(new Date(now - ms)), '', own), D = 864e5;
+  check('— 꼭 7일 · 14일에 바뀐다: 7일 1분 전 NEW → 7일 빨간 점, 14일 1분 전 빨간 점 → 14일 없음', edge(7 * D - 6e4, OTHER) === 'new' && edge(7 * D, OTHER) === 'dot'
+    && edge(14 * D - 6e4, OTHER) === 'dot' && edge(14 * D, OTHER) === '', [edge(7 * D - 6e4, OTHER), edge(7 * D, OTHER), edge(14 * D - 6e4, OTHER), edge(14 * D, OTHER)]);
+  // 수정도 같은 규칙(글자만 다르다) — 본 것은 똑같이 회색 점, 그 밖의 오래된 것은 똑같이 빨간 점
+  const mod = (rel, seen, own) => { const r = [P.sgbStuChip([{ a: 'm1' }], of, seen, rel, now, own), P.sgbFresh(M, seen ? { m1: M.upd, 'm1@at': seen } : {}, now, rel, own),
+    P.sgbFreshRow(M, { a: 'm1' }, '1-1-1', seen ? { 'm1@1-1-1': seen } : {}, now, rel, own)]; return r.every(x => x === r[0]) ? r[0] : r; };
+  check('「수정」 도 같은 표 — 안 본 것은 수정, 본 것은 회색 점, 그 밖의 1주일 지난 것은 빨간 점', mod(R2, '', HOME) === 'mod' && mod(R2, today, OTHER) === 'seen' && mod(R10, '', HOME) === 'mod'
+    && mod(R10, '', OTHER) === 'dot' && mod(R10, today, HOME) === 'seen' && mod(R10, today, OTHER) === '' && mod(R20, '', OTHER) === '',
+    [mod(R2, '', HOME), mod(R2, today, OTHER), mod(R10, '', HOME), mod(R10, '', OTHER), mod(R10, today, HOME), mod(R10, today, OTHER), mod(R20, '', OTHER)]);
+  // 소식이 둘 — 5일 전에 열어 봤는데 이틀 전에 또 올라왔으면 다시 NEW(먼저 것을 본 것으로 새것까지 본 것이 되지 않는다)
+  const L = { id: 'l1', since: iso(at(12, 15, 8)), upd: iso(at(12, 15, 8)) }, of2 = id => ({ n1: N, l1: L })[id], two = [{ a: 'n1' }, { a: 'l1' }], d5 = iso(at(12, 12, 8));
+  check('본 뒤에 새것이 또 올라오면 다시 NEW, 그것까지 열어 보면 회색 점', [HOME, OTHER].every(o => P.sgbStuChip(two, of2, d5, R10, now, o) === 'new' && P.sgbStuChip(two, of2, yest, R10, now, o) === 'seen'),
+    [HOME, OTHER].map(o => [P.sgbStuChip(two, of2, d5, R10, now, o), P.sgbStuChip(two, of2, yest, R10, now, o)]));
+  check('— 안 본 것이 하나라도 있으면 글자 칩이 점보다 앞선다(오래된 것 하나 + 새것 하나 → NEW)', P.sgbStuChip(two, of2, '', R10, now, OTHER) === 'new');
+  // 활동 — 배포하기 앞에 본 것은 배포한 소식을 본 것이 아니다. 본 때가 없는 옛 표시(12-17 앞)는 본 것으로 둔다(이미 본 활동이 한꺼번에 NEW 로 살아나지 않게)
+  const before = { n1: N.upd, 'n1@at': iso(at(12, 1, 9)) };
+  check('활동 — 배포하기 앞에 연 것은 아직 안 본 것, 본 때가 없는 옛 표시는 본 것으로', P.sgbFresh(N, before, now, R2, OTHER) === 'new' && P.sgbFresh(N, before, now, R10, HOME) === 'new'
+    && P.sgbFresh(N, { n1: N.upd }, now, R2, OTHER) === 'seen' && P.sgbFresh(N, { n1: N.upd }, now, R10, HOME) === '',
+    [P.sgbFresh(N, before, now, R2, OTHER), P.sgbFresh(N, before, now, R10, HOME), P.sgbFresh(N, { n1: N.upd }, now, R2, OTHER), P.sgbFresh(N, { n1: N.upd }, now, R10, HOME)]);
+  check('— 보통 올린 활동은 그 판을 봤으면 본 것(이 기기 시계가 올린 기기보다 늦어 본 때가 앞서도)', P.sgbFresh(L, { l1: L.upd, 'l1@at': iso(at(12, 15, 7, 58)) }, now, R10, OTHER) === 'seen');
+  check('배포 기준이 없으면 명단은 1주일까지만(옛 자료에 표시가 몰리지 않게)', P.sgbStuChip([{ a: 'l1' }], of2, '', null, now, HOME) === 'new'
+    && P.sgbStuChip([{ a: 'n1' }], of2, '', null, now, HOME) === '' && P.sgbStuChip([{ a: 'n1' }], of2, '', null, now, OTHER) === '');
 }
 
 // ── 2-4. 표준 양식 ── 부서에 나눠 줄 빈 양식(tests/make-saenggibu-template.mjs). 앱이 그대로 읽어야 하고,
@@ -2376,7 +2410,7 @@ console.log('\n[회차 — 빈 줄을 끼워 쓴 칸]');
   // 「추가」 꼬리표는 당분간 감춘다(선생님 2026-10-30 「보조자료 업로드됐을 때 추가 생기는 거 — 당분간 안 보이게」, SGB_FRESH_NEW). 「수정」 은 그대로
   check('활동 목록 — 처음 올라온 것은 꼬리표 없음(「추가」 는 당분간 감춤), 바뀐 것 「수정」, 날짜 없는 옛 기록도 없음',
     (await tagOf(mathId)) === '' && (await tagOf(rbId)) === '수정' && (await tagOf(flex.id)) === '' && !(await p.$('.fresh.new')), [await tagOf(mathId), await tagOf(rbId), await tagOf(flex.id)]);
-  check('— 8일 전에 바뀌었어도 아직 안 봤으면 「수정」', (await tagOf(off.id)) === '수정');
+  check('— 8일 전에 바뀌었고 아직 안 봤으면 빨간 점(이 반 담임이 아니라서 — 담임이면 「수정」 그대로)', !!(await p.$(`#acts .act[data-id="${off.id}"] .fresh.dot`)) && (await tagOf(off.id)) === '');
   // 올린 날 · 고친 날 + 최근 순(선생님 2026-11-30 「언제 올라왔는지 언제 수정됐는지 · 정렬도 최종 수정 혹은 입력 기준」)
   {
     const order = await p.$$eval('#acts .act', bs => bs.map(b => b.dataset.id));
@@ -2406,11 +2440,10 @@ console.log('\n[회차 — 빈 줄을 끼워 쓴 칸]');
   await p.click('#views [data-view="stu"]');
   await p.click('#views [data-view="act"]');
   await p.waitForSelector('#acts .act');
-  // 예전에는 본 것이 바로 빠졌다 — 「본 것」 은 본 날의 다음 날부터 친다(선생님 2026-12-17 「보자마자 꺼지지 말고 확인한 날 다음 날 꺼지게」)
-  check('— 다시 그려도 8일 지난 그 활동의 꼬리표는 그날은 그대로', (await tagOf(off.id)) === '수정');
-  check('— 7일 안의 것은 봤어도 그대로', (await tagOf(rbId)) === '수정');
+  check('— 1주일이 지난 그 활동은 열어 봤으니 표시가 없다(담임이 아닌 선생님)', !(await p.$(`#acts .act[data-id="${off.id}"] .fresh`)));
+  check('— 7일 안의 안 연 활동은 「수정」 그대로', (await tagOf(rbId)) === '수정');
   {
-    // 다음 날(가짜 시계) — 이 기기의 기억(sgbSeen)을 그대로 들고 하루 뒤에 열면 빠진다
+    // 다음 날(가짜 시계) — 이 기기의 기억(sgbSeen)을 그대로 들고 하루 뒤에 열어도 되살아나지 않는다
     const seen = await p.evaluate(() => localStorage.getItem('sgbSeen'));
     const p2 = await openAs(KIM);
     await p2.evaluate(v => localStorage.setItem('sgbSeen', v), seen);
@@ -2419,7 +2452,7 @@ console.log('\n[회차 — 빈 줄을 끼워 쓴 칸]');
     await skipHome(p2);
     await p2.click('#views [data-view="act"]');
     await p2.waitForSelector('#acts .act');
-    check('— 다음 날 열면 그 꼬리표가 빠진다(어제 본 것)', (await txt(p2, `#acts .act[data-id="${off.id}"] .fresh`)) === '', await txt(p2, `#acts .act[data-id="${off.id}"] .fresh`));
+    check('— 다음 날 열어도 그 활동의 표시는 없다(어제 본 것)', !(await p2.$(`#acts .act[data-id="${off.id}"] .fresh`)));
     await p2.context().close();
   }
   await p.click('#views [data-view="stu"]');
@@ -2682,8 +2715,8 @@ console.log('\n[회차 — 빈 줄을 끼워 쓴 칸]');
     check('오류 없음(이번 배포 · 학생 화면)', ad.errors.length === 0, ad.errors);
   }
   await ad.context().close();
-  // ── NEW · 수정 칩은 본 날의 다음 날부터 빠진다 ── 신고(선생님 2026-12-17): 「하나를 누르고 실수로 다른 학생을 누르니까 사라져서 불편」.
-  // 1주일이 지나 「확인할 때까지」 로 남아 있는 칩은 그 학생을 여는 순간 꺼졌다 → 본 날에는 그대로 두고 다음 날부터 꺼지게. 다음 날은 가짜 시계로
+  // ── 표시의 모양 — NEW · 빨간 점 · 회색 점 ── 선생님과 표로 정함(2026-12-23, 표는 2-3e). 담임(자기 반)과 그 밖의 선생님을 따로 열어 실제로 눌러 본다.
+  // 처음 신고(2026-12-17): 「하나를 누르고 실수로 다른 학생을 누르니까 사라져서 불편」 — 이제 누른 학생은 회색 점으로 남는다. 날짜는 가짜 시계로 넘긴다
   {
     const saved = STORE;
     const S = JSON.parse(JSON.stringify(STORE)), mm = S['saenggibu/meta'];
@@ -2696,7 +2729,7 @@ console.log('\n[회차 — 빈 줄을 끼워 쓴 칸]');
       for (const it of S[k].items || []){ delete it.u; const by = inAct[it.a] = inAct[it.a] || {}; (by[`${g}-${c}`] = by[`${g}-${c}`] || new Set()).add(+n); }
     }
     for (const ck of Object.keys(mm.roster || {})) for (const e of mm.roster[ck]){ delete e.nw; delete e.md; }
-    // 한 반에 학생이 셋 든(봉사 아닌) 활동 하나를 10일 전 배포의 NEW 로. 예시 자료에는 한 반에 둘뿐이라, 편성표에만 있고 자료가 없는
+    // 한 반에 학생이 셋 든(봉사 아닌) 활동 하나를 배포의 NEW 로. 예시 자료에는 한 반에 둘뿐이라, 편성표에만 있고 자료가 없는
     // 학생에게 같은 활동의 줄을 하나 지어 넣는다(학생 문서 · 명단)
     let pk = null;
     for (const a of mm.activities){
@@ -2714,79 +2747,140 @@ console.log('\n[회차 — 빈 줄을 끼워 쓴 칸]');
         if (ns.size >= 3) pk = { a, ck, ns: [...ns].sort((x, y) => x - y) };
       }
     }
-    if (!pk) check('(본 날의 다음 날 검사 자료 — 한 반에 학생이 셋 넘게 든 활동이 있어야)', false, Object.keys(inAct).length);
+    if (!pk) check('(표시의 모양 검사 자료 — 한 반에 학생이 셋 넘게 든 활동이 있어야)', false, Object.keys(inAct).length);
     else {
-      const { a, ck, ns } = pk, [A, B, C] = ns, id = a.id;
+      const { a, ck, ns } = pk, [A, B, C] = ns, id = a.id, T0 = Date.now();
       const stu = {};
       for (const [k2, set] of Object.entries(inAct[id])) for (const n of set) stu[`${k2}-${n}`] = 'new';
-      S['saenggibu/rel'] = { at: ago(10), new: [id], mod: [], stu, by: ADMIN };
-      STORE = S;
-      const q = await openAs(KIM, { home: true });
-      await q.waitForSelector('#home');
-      // 안내판 — 「지난번」 = 12일 전(배포보다 앞)
-      await q.evaluate(([k, t]) => { localStorage.setItem('ynhs-sgb-visit:' + k, t); localStorage.removeItem('ynhs-sgb-visit:' + k + ':prev'); }, [KIM, ago(12)]);
-      await q.reload(); await q.waitForSelector('#home');
-      const homeNew = async () => !!(await q.$(`#hmActs .hm-item.new[data-act="${id}"] .hm-new`));
-      check('안내판 — 지난번(12일 전) 뒤에 배포한 활동은 NEW', await homeNew());
-      await q.reload(); await q.waitForSelector('#home');
-      check('— 같은 날 다시 열어도 NEW 그대로(예전에는 두 번째로 열면 사라졌다)', await homeNew());
-      // 학생별 — 그 반 명단
-      const toRoster = async () => {
-        if (await q.$('#home')) await q.click('#home [data-go="stu"]');
-        await q.click('#views [data-view="stu"]');
-        await q.waitForSelector(`#clsPane .cl-item[data-k="${ck}"]`);
-        await q.click(`#clsPane .cl-item[data-k="${ck}"]`);
-        await q.waitForSelector(`#stus .stu[data-n="${A}"]`);
-        await q.waitForTimeout(500);                 // 명단 칩 — 학생 문서를 읽은 뒤 다시 그린다
+      check('(준비) 김 선생님이 그 반 담임, 이 선생님은 담임이 아니다', S['acl/gradeRoles']?.homerooms?.[KIM] === ck && !S['acl/gradeRoles']?.homerooms?.[LEE], [S['acl/gradeRoles'], ck]);
+      // 배포한 지 days 일 된 상태로 연다. 도구: roster(명단의 표시) · open(학생 열기) · later(시계를 넘겨 다시 열기) …
+      const visit = async (email, days) => {
+        S['saenggibu/rel'] = { at: new Date(T0 - days * 864e5).toISOString(), new: [id], mod: [], stu, by: ADMIN };
+        STORE = S;
+        const q = await openAs(email, { home: true });
+        await q.waitForSelector('#home');
+        // 글자 칩은 글자로, 점은 색으로 읽는다. 점은 실제로 보이는 크기여야 한다
+        const read = (sel, key) => q.$$eval(sel, (bs, key) => Object.fromEntries(bs.map(b => { const f = b.querySelector('.fresh');
+          return [b.dataset[key], !f ? '' : f.classList.contains('seen') || f.classList.contains('dot')
+            ? (f.offsetWidth >= 8 && f.offsetHeight >= 8 ? '' : '안 보임 ') + (f.classList.contains('seen') ? '회색점' : '빨간점') : f.textContent]; })), key);
+        const t = { q, read,
+          toRoster: async () => {
+            if (await q.$('#home')) await q.click('#home [data-go="stu"]');
+            await q.click('#views [data-view="stu"]');
+            await q.waitForSelector(`#clsPane .cl-item[data-k="${ck}"]`);
+            await q.click(`#clsPane .cl-item[data-k="${ck}"]`);
+            await q.waitForSelector(`#stus .stu[data-n="${A}"]`);
+            await q.waitForTimeout(500);             // 명단 — 학생 문서를 읽은 뒤 다시 그린다
+          },
+          roster: async () => { await q.waitForTimeout(300); const c = await read('#stus .stu', 'n'); return [c[A], c[B], c[C]].join(); },
+          open: async n => { await q.click(`#stus .stu[data-n="${n}"]`);
+            await q.waitForFunction(n => document.querySelector('#stus .stu.on')?.dataset.n === String(n) && !!document.querySelector('#stuOut .card'), n, { timeout: 8000 }).catch(() => {}); },
+          card: () => txt(q, `#stuOut .card[data-a="${id}"] .card-h .fresh`),
+          toActs: async () => { await q.click('#views [data-view="act"]'); await q.waitForSelector('#acts .act'); },
+          act: async () => { await q.waitForTimeout(150); return (await read('#acts .act', 'id'))[id]; },
+          later: async d => { await q.context().clock.setFixedTime(new Date(T0 + d * 864e5)); await q.reload(); await q.waitForSelector('#home'); } };
+        return t;
       };
-      const chips = async () => { await q.waitForTimeout(300);
-        return q.$$eval('#stus .stu', bs => Object.fromEntries(bs.map(b => [b.dataset.n, b.querySelector('.fresh')?.textContent || '']))); };
-      const openStu = async n => { await q.click(`#stus .stu[data-n="${n}"]`);
-        await q.waitForFunction(n => document.querySelector('#stus .stu.on')?.dataset.n === String(n) && !!document.querySelector('#stuOut .card'), n, { timeout: 8000 }).catch(() => {}); };
-      const cardChip = () => txt(q, `#stuOut .card[data-a="${id}"] .card-h .fresh`);
-      await toRoster();
-      let c0 = await chips();
-      check(`명단(${ck}) — 10일 전에 배포한 NEW: 아직 안 본 학생 ${A} · ${B} · ${C}번 모두 NEW`, c0[A] === 'NEW' && c0[B] === 'NEW' && c0[C] === 'NEW', c0);
-      await openStu(A);
-      c0 = await chips();
-      check(`— ${A}번을 열어 봐도 그날은 이름 옆 NEW 가 그대로(예전에는 여는 순간 꺼졌다)`, c0[A] === 'NEW' && (await cardChip()) === 'NEW', [c0, await cardChip()]);
-      await openStu(B);                              // 실수로 다른 학생을 누름
-      c0 = await chips();
-      check(`— 실수로 ${B}번을 눌러도 ${A} · ${B}번 모두 NEW 그대로, ${C}번도 그대로`, c0[A] === 'NEW' && c0[B] === 'NEW' && c0[C] === 'NEW', c0);
-      await openStu(A);
-      check(`— ${A}번으로 돌아오면 학생 화면의 활동 카드 · 참여한 활동 목록에도 NEW 가 그대로`, (await cardChip()) === 'NEW'
-        && (await txt(q, `#sActs [data-go="${id}"] .fresh`)) === 'NEW', await cardChip());
-      const actChip = async () => { await q.click('#views [data-view="act"]'); await q.waitForSelector('#acts .act');
-        return q.$$eval('#acts .act', (bs, id) => bs.find(b => b.dataset.id === id)?.querySelector('.fresh')?.textContent || '', id); };
-      check('— 활동별 목록의 NEW 도 그날은 그대로', (await actChip()) === 'NEW');
-      const seenToday = await q.evaluate(() => JSON.parse(localStorage.getItem('sgbSeen') || '{}'));
-      check('— 본 때를 남긴다: 학생 화면을 연 때 · 본 줄 · 활동을 본 때', !!seenToday[`@${ck}-${A}`] && !!seenToday[`@${ck}-${B}`] && !seenToday[`@${ck}-${C}`]
-        && !!seenToday[`${id}@${ck}-${A}`] && !!seenToday[`${id}@at`] && seenToday[id] === a.upd, Object.keys(seenToday).filter(k => k.includes(id) || k.startsWith('@')));
-      // 다음 날 — 가짜 시계를 하루 뒤로
-      await q.context().clock.setFixedTime(new Date(Date.now() + 864e5));
-      await q.reload(); await q.waitForSelector('#home');
-      check('다음 날 — 안내판의 NEW 가 빠진다(어제 본 것)', !(await homeNew()));
-      await toRoster();
-      c0 = await chips();
-      check(`— 명단: 어제 본 ${A} · ${B}번은 꺼지고, 아직 안 본 ${C}번은 NEW 그대로`, c0[A] === '' && c0[B] === '' && c0[C] === 'NEW', c0);
-      await openStu(A);
-      check('— 학생 화면의 카드 · 활동별 목록의 NEW 도 꺼진다', (await cardChip()) === '' && (await actChip()) === '');
-      // 꺼진 뒤에 다시 열어 봐도 되살아나지 않는다(본 때를 오늘로 덮어쓰면 「오늘 본 것」 이 되어 다시 켜진다)
-      await q.reload(); await q.waitForSelector('#home');
-      await toRoster();
-      await openStu(A);
-      await q.reload(); await q.waitForSelector('#home');
-      await toRoster();
-      c0 = await chips();
-      check(`— 꺼진 학생(${A}번)을 다시 열어 봐도 되살아나지 않는다, ${C}번은 여전히 NEW`, c0[A] === '' && c0[C] === 'NEW', c0);
-      await openStu(A);
-      check(`— ${A}번 학생 화면의 카드 · 활동별 목록의 NEW 도 되살아나지 않는다`, (await cardChip()) === '' && (await actChip()) === '', await cardChip());
-      await toRoster();
-      await openStu(C);
-      c0 = await chips();
-      check(`— ${C}번을 처음 열어 본 날에는 ${C}번도 그대로 NEW`, c0[C] === 'NEW' && (await cardChip()) === 'NEW', c0);
-      check('오류 없음(본 날의 다음 날)', q.errors.length === 0, q.errors);
-      await q.context().close();
+      {
+        // 안내판 — 예전 그대로: 「지난번(어제까지 마지막으로 연 때)」 뒤에 온 것은 NEW, 그날은 다시 열어도 그대로 · 다음 날 빠진다
+        const t = await visit(KIM, 10), q = t.q;
+        await q.evaluate(([k, v]) => { localStorage.setItem('ynhs-sgb-visit:' + k, v); localStorage.removeItem('ynhs-sgb-visit:' + k + ':prev'); }, [KIM, ago(12)]);
+        await q.reload(); await q.waitForSelector('#home');
+        const homeNew = async () => !!(await q.$(`#hmActs .hm-item.new[data-act="${id}"] .hm-new`));
+        check('안내판 — 지난번(12일 전) 뒤에 배포한 활동은 NEW', await homeNew());
+        await q.reload(); await q.waitForSelector('#home');
+        check('— 같은 날 다시 열어도 NEW 그대로, 다음 날에는 빠진다', (await homeNew()) && (await t.later(1), !(await homeNew())));
+        await q.context().close();
+      }
+      {
+        // ── 담임(자기 반) · 배포 이틀 뒤 ──
+        const t = await visit(KIM, 2), q = t.q;
+        await t.toRoster();
+        check(`담임 · 1주일 안 — 아직 안 연 ${A} · ${B} · ${C}번 모두 NEW`, (await t.roster()) === 'NEW,NEW,NEW', await t.roster());
+        await t.open(A);
+        check(`— ${A}번을 열면 이름 옆이 회색 점으로, 연 화면에는 어느 활동이 새것인지 NEW 글자(활동 카드 · 참여한 활동)`, (await t.roster()) === '회색점,NEW,NEW' && (await t.card()) === 'NEW'
+          && (await txt(q, `#sActs [data-go="${id}"] .fresh`)) === 'NEW', [await t.roster(), await t.card()]);
+        check('— 회색 점에는 「열어 본 학생」 이라고 적혀 있다(마우스를 올리면 · 화면 읽어 주는 도구)', await q.$eval(`#stus .stu[data-n="${A}"] .fresh`, f => f.title === '열어 본 학생' && f.getAttribute('aria-label') === '열어 본 학생' && f.getAttribute('role') === 'img'));
+        await t.open(B);                              // 실수로 다른 학생을 누름
+        check(`— 실수로 ${B}번을 눌러도 누른 흔적이 남는다: ${A} · ${B}번 회색 점, ${C}번은 NEW 그대로`, (await t.roster()) === '회색점,회색점,NEW', await t.roster());
+        await t.open(A);
+        check(`— ${A}번으로 돌아오면 활동 카드의 NEW 글자도 그대로`, (await t.card()) === 'NEW' && (await t.roster()) === '회색점,회색점,NEW', [await t.roster(), await t.card()]);
+        await t.toActs();
+        check('— 활동별 목록: 학생 화면만 열어 봤으면 그 활동은 아직 NEW(활동을 연 것이 아니다)', (await t.act()) === 'NEW', await t.act());
+        const n0 = Number((await txt(q, '#freshTg')).match(/\d+$/)?.[0]);
+        await q.click(`#acts .act[data-id="${id}"]`);
+        await q.waitForFunction(id => document.querySelector(`#acts .act[data-id="${id}"] .fresh.seen`), id, { timeout: 5000 }).catch(() => {});
+        check('— 활동을 눌러 열면 그 줄이 바로 회색 점으로(목록은 다시 그리지 않는다), 연 화면의 제목에는 NEW 글자', (await t.act()) === '회색점' && (await txt(q, '#actOut .card-h .fresh')) === 'NEW'
+          && Number((await txt(q, '#freshTg')).match(/\d+$/)?.[0]) === n0, [await t.act(), await txt(q, '#actOut .card-h'), await txt(q, '#freshTg')]);
+        await t.later(1); await t.toRoster();
+        check('다음 날에도 회색 점 그대로(1주일이 될 때까지)', (await t.roster()) === '회색점,회색점,NEW', await t.roster());
+        await t.later(6); await t.toRoster();
+        check(`담임 · 1주일 뒤(8일째) — 열어 본 ${A} · ${B}번은 없어지고, 안 열어 본 ${C}번은 NEW 그대로`, (await t.roster()) === ',,NEW', await t.roster());
+        await t.open(A);
+        check(`— 없어진 ${A}번을 다시 열어 봐도 되살아나지 않는다(이름 옆 · 활동 카드)`, (await t.roster()) === ',,NEW' && (await t.card()) === '', [await t.roster(), await t.card()]);
+        await t.open(C);
+        check(`— 1주일이 지난 ${C}번을 열면 그날은 회색 점, 연 화면에는 NEW 글자`, (await t.roster()) === ',,회색점' && (await t.card()) === 'NEW', [await t.roster(), await t.card()]);
+        await t.toActs();
+        check('— 활동별: 1주일 안에 열어 본 활동은 없어졌다', (await t.act()) === '', await t.act());
+        await t.later(7); await t.toRoster();
+        check(`— 다음 날에는 ${C}번도 없어진다`, (await t.roster()) === ',,', await t.roster());
+        check('오류 없음(담임)', q.errors.length === 0, q.errors);
+        await q.context().close();
+      }
+      {
+        // 담임 — 오래 안 본 것은 끝까지 남는다(놓치지 않게)
+        const t = await visit(KIM, 30), q = t.q;
+        await t.toRoster();
+        check('담임 · 30일이 지나도 안 열어 본 학생은 NEW 그대로', (await t.roster()) === 'NEW,NEW,NEW', await t.roster());
+        await t.toActs();
+        check('— 활동별: 자기 반 학생이 든 활동도 열어 볼 때까지 NEW', (await t.act()) === 'NEW', await t.act());
+        // 다른 창(종합검색 안)에서 열어 본 것도 바로 — 두 창이 같은 기억을 쓴다
+        await t.toRoster();
+        const em = await q.context().newPage();
+        await em.goto(ORIGIN + `/test/saenggibu.html?in=1&embed=1&k=${ck}-${B}`);
+        await em.waitForSelector('#stuOut .card', { timeout: 8000 }).catch(() => {});
+        check('종합검색 안에서도 담임의 규칙 — 30일 된 것도 자기 반 학생이면 NEW 글자', (await txt(em, `#stuOut .card[data-a="${id}"] .card-h .fresh`)) === 'NEW', await txt(em, '#stuOut .card .card-h'));
+        await q.waitForFunction(n => document.querySelector(`#stus .stu[data-n="${n}"] .fresh.seen`), B, { timeout: 4000 }).catch(() => {});
+        check(`— 종합검색에서 ${B}번을 열어 보면 생기부 탭의 명단도 바로 회색 점`, (await t.roster()) === 'NEW,회색점,NEW', await t.roster());
+        await em.close();
+        await t.open(A);
+        const mem = await q.evaluate(() => JSON.parse(localStorage.getItem('sgbSeen') || '{}'));
+        check('— 이 창에서 다른 학생을 열어도 종합검색에서 본 기억을 지우지 않는다', !!mem[`@${ck}-${A}`] && !!mem[`@${ck}-${B}`] && !mem[`@${ck}-${C}`] && (await t.roster()) === '회색점,회색점,NEW',
+          [Object.keys(mem).filter(k => k.startsWith('@')), await t.roster()]);
+        await q.context().close();
+      }
+      {
+        // ── 담임이 아닌 선생님 · 배포 이틀 뒤 ──
+        const t = await visit(LEE, 2), q = t.q;
+        await t.toRoster();
+        check('그 밖의 선생님 · 1주일 안 — 모두 NEW', (await t.roster()) === 'NEW,NEW,NEW', await t.roster());
+        await t.open(A);
+        check(`— ${A}번을 열면 회색 점`, (await t.roster()) === '회색점,NEW,NEW' && (await t.card()) === 'NEW', [await t.roster(), await t.card()]);
+        await t.later(6); await t.toRoster();
+        check(`그 밖 · 1주일 뒤(8일째) — 열어 본 ${A}번은 없음, 안 열어 본 ${B} · ${C}번은 빨간 점(NEW 가 끝없이 남지 않는다)`, (await t.roster()) === ',빨간점,빨간점', await t.roster());
+        check('— 빨간 점에는 아직 열어 보지 않은 학생이라고 적혀 있다', (await q.getAttribute(`#stus .stu[data-n="${B}"] .fresh`, 'title') || '').includes('아직 열어 보지 않은 학생'));
+        await t.open(B);
+        check(`— ${B}번을 열면 바로 없어진다(연 화면에는 어느 활동인지 NEW 글자)`, (await t.roster()) === ',,빨간점' && (await t.card()) === 'NEW', [await t.roster(), await t.card()]);
+        await t.toActs();
+        check('— 활동별도 같다: 1주일 지난 것은 빨간 점, 눌러 열면 바로 없음', (await t.act()) === '빨간점'
+          && (await q.click(`#acts .act[data-id="${id}"]`), await q.waitForFunction(id => !document.querySelector(`#acts .act[data-id="${id}"] .fresh`), id, { timeout: 5000 }).catch(() => {}), (await t.act()) === ''), await t.act());
+        await t.later(13); await t.toRoster();
+        check(`— 올라온 지 2주가 지나면(15일째) 안 열어 본 ${C}번도 없어진다`, (await t.roster()) === ',,', await t.roster());
+        check('오류 없음(담임이 아닌 선생님)', q.errors.length === 0, q.errors);
+        await q.context().close();
+      }
+      if (process.env.DOT_SHOT){
+        // 눈 확인용 — 명단과 활동별 목록에 글자 칩 · 빨간 점 · 회색 점이 함께 있는 화면
+        for (const dark of [false, true]){
+          const t = await visit(KIM, 2), q = t.q;
+          await q.setViewportSize({ width: 1280, height: 620 });
+          if (dark) await q.evaluate(() => document.documentElement.classList.add('dark'));
+          await t.toRoster(); await t.open(A); await q.waitForTimeout(400);
+          await q.evaluate(n => { const f = document.querySelector(`#stus .stu[data-n="${n}"] .fresh`); f.className = 'fresh dot'; f.textContent = ''; }, C);   // 한 장에 셋을 — 그 밖의 선생님에게 보이는 모양
+          await q.screenshot({ path: `${process.env.DOT_SHOT}-${dark ? 'dark' : 'light'}.png` });
+          await q.context().close();
+        }
+      }
     }
     STORE = saved;
   }

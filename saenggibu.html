@@ -283,6 +283,10 @@
     vertical-align:2px;line-height:1.45;color:#fff;letter-spacing:.02em;}
   .fresh.new{background:#E11D48;}
   .fresh.mod{background:#4338CA;}
+  /* 점 — 글자 칩을 줄인 것(선생님 2026-12-23). 빨강 = 1주일이 지났는데 아직 안 봄, 회색 = 열어 봤음(실수로 눌러도 찾을 수 있게 너무 흐리지 않게) */
+  .fresh.dot,.fresh.seen{width:9px;height:9px;padding:0;border-radius:50%;vertical-align:1px;}
+  .fresh.dot{background:#E11D48;}
+  .fresh.seen{background:#64748B;} html.dark .fresh.seen{background:#94A3B8;}
   .fresh-tg{margin-top:6px;border:1px solid var(--rule);background:var(--paper);border-radius:8px;padding:3px 10px;font:inherit;font-size:13px;font-weight:700;color:#E11D48;cursor:pointer;}
   .fresh-tg.on{background:#E11D48;border-color:#E11D48;color:#fff;}
   .card-h .t{font-size:17px;font-weight:800;}
@@ -1791,77 +1795,86 @@ function sgbRowUpdUpload(parsed, oldRowsById, now){
   for (const a of parsed.activities) if (oldRowsById[a.id]) actRows.set(a.id, sgbRowUpd(actRows.get(a.id) || [], oldRowsById[a.id], now));
   return { ...parsed, actRows };
 }
-// 학생별 꼬리표 — 그 학생 줄이 바뀐 때(u)로(이번 배포에서 「수정」 으로 고른 활동은 배포한 때로). 바뀐 지 7일은 모두에게,
-// 그 뒤에는 이 학생 화면에서 그 활동을 아직 안 본 선생님에게. seen 의 「활동id@학년-반-번호」 = 그 학생 화면에서 본 때
-// 처음 올라온 활동(since = upd)이면 'new'(선생님 2026-12-02 「기록에는 왜 NEW 와 수정이 안 뜨냐」 — 학생 카드 · 봉사 누가기록 표에도)
-function sgbFreshRow(a, it, key, seen = {}, now = Date.now(), rel = null){
-  if (!a) return '';
+// ── 표시의 모양 ── 선생님과 표로 정함(2026-12-23). 새 소식 하나(kind: new|mod, v: 올라온 때)를 이 선생님이 언제 열어 봤는지(s: ms, 0 = 아직)로 가른다.
+// 부서 선생님은 반 학생을 일일이 열어 보지 않아 NEW 가 끝없이 남았다 → 챙겨서 나이스에 옮길 사람(그 반 담임)에게만 열어 볼 때까지 남긴다.
+//                       own: 자기 반(담임)              그 밖(부서 선생님 · 관리자 · 담임이 남의 반을 볼 때)
+//   1주일 안 · 안 열어 봄   NEW · 수정                    NEW · 수정
+//   1주일 안 · 열어 봄      회색 점(1주일이 될 때까지)      회색 점(1주일이 될 때까지)
+//   1주일 뒤 · 안 열어 봄   NEW · 수정(열어 볼 때까지)      빨간 점(올라온 지 2주까지)
+//   1주일 뒤 · 열어 봄      회색 점(그날 밤 12시까지)       없음(바로)
+// 빨간 점은 늘 「아직 안 봄」, 회색 점은 늘 「열어 봤음」 — 실수로 눌러도 어느 학생이었는지 안다(선생님 2026-12-17 「하나를 누르고 실수로 다른 학생을 누르면
+// 사라져서 불편」). keep: 1주일이 지나도 남길지(명단은 배포 기준이 있을 때만). 돌려줌: new|mod(글자 칩) · dot(빨간 점) · seen(회색 점) · ''
+const SGB_FADE_DAYS = 14;
+const sgbDayStart = now => { const d = new Date(now); d.setHours(0, 0, 0, 0); return d.getTime(); };   // 이 기기의 날짜로 오늘 0시
+function sgbMark(kind, v, s, now, own = false, keep = true){
+  if (!v) return '';
+  const age = now - v, week = age < SGB_FRESH_DAYS * 864e5;
+  if (s >= v) return week || (own && s >= sgbDayStart(now)) ? 'seen' : '';
+  if (week) return kind;
+  if (!keep) return '';
+  return own ? kind : age < SGB_FADE_DAYS * 864e5 ? 'dot' : '';
+}
+// 학생 한 줄의 새 소식 — [new|mod, 때(ms)] 또는 null. 그 학생 줄이 바뀐 때(u)로, 이번 배포에서 고른 활동은 배포한 때로.
+// 처음 올라온 활동이면 'new'(선생님 2026-12-02 「기록에는 왜 NEW 와 수정이 안 뜨냐」 — 학생 카드 · 봉사 누가기록 표에도), 봉사는 NEW 만
+function sgbRowNews(a, it, rel = null){
+  if (!a) return null;
   const lk = sgbRelKind(a, rel);
   let k = 'mod', v = 0;
   if (lk){ k = lk; v = Date.parse(rel.at); }
   else if (sgbNewish(a, rel)){ k = 'new'; v = sgbEff(it?.u > a.since ? it.u : a.since, rel); }   // 처음 올린 지 1주일 안 — 다시 올려도 NEW
   else if (it?.u) v = sgbEff(it.u, rel);
-  if (!v) return '';
-  const recent = now - v < SGB_FRESH_DAYS * 864e5;
-  const saw = sgbSeenAt(seen[`${a.id}@${key}`], now);     // 오늘 본 것은 아직 — 본 날의 다음 날부터 빠진다
-  if (!recent && saw >= v) return '';
-  return k === 'mod' && sgbIsVolunteer(a) ? '' : k;
+  return !v || (k === 'mod' && sgbIsVolunteer(a)) ? null : [k, v];
 }
-// 「본 것」 은 본 날의 다음 날부터 친다(선생님 2026-12-17 「NEW 칩이 보자마자 꺼지지 말고 확인한 날 다음 날 꺼지게 — 하나를 누르고 실수로
-// 다른 학생을 누르면 사라져서 불편」). 본 때(mark)가 오늘(이 기기의 날짜 · 자정 기준)이면 아직 안 본 것으로 0, 어제까지면 그때(ms).
-// 명단 칩 · 학생 화면의 줄 · 활동 꼬리표 · 안내판의 「지난번」 이 모두 이것으로 가른다
+// 그 줄의 표시 — seen 의 「활동id@학년-반-번호」 = 그 학생 화면에서 본 때. own: 이 선생님이 그 반 담임인지
+function sgbFreshRow(a, it, key, seen = {}, now = Date.now(), rel = null, own = false){
+  const n = sgbRowNews(a, it, rel);
+  return n ? sgbMark(n[0], n[1], Date.parse(seen[`${a.id}@${key}`] || '') || 0, now, own) : '';
+}
+// 안내판의 「지난번」 — 오늘 본 것은 아직 안 본 것으로 0, 어제까지면 그때(ms). 오늘 여러 번 열어도 NEW 가 그대로 있다(선생님 2026-12-17)
 function sgbSeenAt(mark, now = Date.now()){
   const t = Date.parse(mark || '') || 0;
-  if (!t) return 0;
-  const d = new Date(now); d.setHours(0, 0, 0, 0);
-  return t < d.getTime() ? t : 0;
+  return t && t < sgbDayStart(now) ? t : 0;
 }
-// 명단 칩(선생님 2026-12-02 「NEW 혹은 수정」) — 그 학생에게 새로 올라온 활동이 있으면 'new', 자기 줄이 바뀌었으면 'mod'(둘 다면 더 늦은 쪽,
-// 같으면 new). 바뀐 지 7일은 모두에게, 이번 배포 기준(rel)이 있으면 7일이 지나도 그 학생 화면을 열어 보기 전까지(선생님 「확인하지 못한 사람은 계속」).
-// 기준이 없으면 7일만 — 옛 자료까지 모두 칩이 붙지 않게. items: 학생 문서의 줄, seenAt: 이 선생님이 그 학생 화면을 마지막으로 연 때
-function sgbChipPick(cands, seenAt, rel, now){
-  const sa = sgbSeenAt(seenAt, now);                      // 오늘 열어 본 것은 아직 — 본 날의 다음 날부터 빠진다
-  let best = null;
+// 명단 칩(선생님 2026-12-02 「NEW 혹은 수정」) — 그 학생의 새 소식(cands: [new|mod, 때])마다 모양(sgbMark)을 보고 하나로 고른다: 글자 칩이 있으면 그것
+// (둘 다면 더 늦은 쪽, 같으면 new), 없으면 안 본 것(빨간 점), 그다음 본 것(회색 점). 1주일이 지난 것은 이번 배포 기준(rel)이 있을 때만 —
+// 기준이 없으면 옛 자료까지 모두 칩이 붙는다. seenAt: 이 선생님이 그 학생 화면을 연 때, own: 이 선생님이 그 반 담임인지
+function sgbChipPick(cands, seenAt, rel, now, own = false){
+  const s = Date.parse(seenAt || '') || 0;
+  let best = null, dot = '';
   for (const [k, v] of cands){
     if (!v || v > now + 864e5) continue;
-    if (!(now - v < SGB_FRESH_DAYS * 864e5 || (rel && sa < v))) continue;
-    if (!best || v > best[1] || (v === best[1] && k === 'new')) best = [k, v];
+    const m = sgbMark(k, v, s, now, own, !!rel);
+    if (m === 'dot' || (m === 'seen' && !dot)) dot = m;
+    else if (m && m !== 'seen' && (!best || v > best[1] || (v === best[1] && k === 'new'))) best = [k, v];
   }
-  return best ? best[0] : '';
+  return best ? best[0] : dot;
 }
 // 명단 한 줄(r: { nw, md })과 이번 배포의 학생 표(rel.stu: { '학년-반-번호': new|mod } — 「지금 배포로 알리기」 때 한 번 셈)로 — 읽기 없이
-function sgbRosterChip(r, key, seenAt = '', rel = null, now = Date.now()){
+function sgbRosterChip(r, key, seenAt = '', rel = null, now = Date.now(), own = false){
   const cands = [];
   const rk = rel?.stu?.[key];
   if (rk) cands.push([rk, Date.parse(rel.at)]);
   if (r?.nw) cands.push(['new', sgbEff(r.nw, rel)]);
   if (r?.md) cands.push(['mod', sgbEff(r.md, rel)]);
-  return sgbChipPick(cands, seenAt, rel, now);
+  return sgbChipPick(cands, seenAt, rel, now, own);
 }
-function sgbStuChip(items, actOf, seenAt = '', rel = null, now = Date.now()){
-  const cands = [];
-  for (const it of items || []){
-    const a = actOf(it.a);
-    if (!a) continue;
-    const lk = sgbRelKind(a, rel), vol = sgbIsVolunteer(a);   // 봉사는 NEW 만(선생님 2026-12-02)
-    if (lk){ if (!(vol && lk === 'mod')) cands.push([lk, Date.parse(rel.at)]); continue; }
-    if (sgbNewish(a, rel)){ cands.push(['new', sgbEff(it.u > a.since ? it.u : a.since, rel)]); continue; }
-    if (it.u && it.u > (a.since || '') && !vol) cands.push(['mod', sgbEff(it.u, rel)]);
-  }
-  return sgbChipPick(cands, seenAt, rel, now);
+// 학생 문서의 줄마다의 새 소식 — 명단 칩과 학생 화면의 줄이 같은 것을 본다(sgbRowNews)
+const sgbStuNews = (items, actOf, rel) => (items || []).map(it => sgbRowNews(actOf(it.a), it, rel)).filter(Boolean);
+function sgbStuChip(items, actOf, seenAt = '', rel = null, now = Date.now(), own = false){
+  return sgbChipPick(sgbStuNews(items, actOf, rel), seenAt, rel, now, own);
 }
 // 반 칩 — 그 반에 줄이 있는 활동(byClass)으로 어림한다(학생 문서를 다 읽지 않게). seenAt: 이 선생님이 그 반 명단을 마지막으로 연 때
-function sgbClassChip(ck, acts, seenAt = '', rel = null, now = Date.now()){
+function sgbClassChip(ck, acts, seenAt = '', rel = null, now = Date.now(), own = false){
   const cands = [];
   for (const a of acts || []){
     if (!((a.byClass || {})[ck] > 0)) continue;
     const n = sgbActNews(a, rel);
     if (n) cands.push(n);
   }
-  return sgbChipPick(cands, seenAt, rel, now);
+  return sgbChipPick(cands, seenAt, rel, now, own);
 }
 // ── 추가·수정 꼬리표 ── 부서가 바로 올리니 '뭐가 새로 들어왔나' 를 앱이 알려 준다(예전엔 시트 이름의 차수로).
-// 올린 지 7일은 모두에게, 그 뒤에는 아직 안 본 선생님에게 볼 때까지. seen: 이 선생님이 본 활동 { id: 그때의 upd }.
+// 얼마 동안 어떤 모양으로 뜨는지는 sgbMark 의 표. seen: 이 선생님이 본 활동 { id: 그때의 upd, 「id@at」: 본 때 }.
 // 처음 날짜 = 바뀐 날짜면 추가, 아니면 수정. 날짜가 없는 옛 기록은 꼬리표 없음.
 const SGB_FRESH_DAYS = 7;
 // 이번 배포(선생님 2026-12-02 「2학기 첫 배포 — 4차 뒤 추가·수정된 시트는 오늘부터 1주일, 확인하지 못한 사람은 계속」).
@@ -1891,14 +1904,18 @@ function sgbActNews(a, rel){
   const n = lk ? [lk, Date.parse(rel.at)] : (v => v ? [sgbNewish(a, rel) ? 'new' : 'mod', v] : null)(sgbEff(a?.upd, rel));
   return n && n[0] === 'mod' && sgbIsVolunteer(a) ? null : n;
 }
-function sgbFresh(a, seen = {}, now = Date.now(), rel = null){
+// 활동의 표시(활동별 목록). own: 이 선생님이 담임인 반의 학생이 든 활동인지
+function sgbFresh(a, seen = {}, now = Date.now(), rel = null, own = false){
   const n = sgbActNews(a, rel);
   if (!n) return '';
-  const recent = now - n[1] < SGB_FRESH_DAYS * 864e5;
-  // 본 때(「id@at」)가 오늘이면 아직 — 본 날의 다음 날부터 빠진다. 본 때가 없는 옛 표시는 본 것으로 둔다
-  const at = seen[`${a.id}@at`];
-  if (!recent && seen[a.id] === a.upd && (!at || sgbSeenAt(at, now))) return '';
-  return n[0];
+  let s = 0;
+  if (seen[a.id] === a.upd){
+    const at = Date.parse(seen[`${a.id}@at`] || '') || 0;
+    // 이번 배포에서 고른 활동은 배포한 뒤에 열어야 본 것(그 앞에 연 것은 배포한 소식을 본 것이 아니다). 그 밖은 지금 판을 봤으면 본 것 —
+    // 이 기기 시계가 올린 기기보다 늦어 본 때가 앞서도. 본 때가 없는 옛 표시(2026-12-17 앞)는 본 것으로 둔다
+    s = at && sgbRelKind(a, rel) ? at : Math.max(at, n[1]);
+  }
+  return sgbMark(n[0], n[1], s, now, own);
 }
 
 // ── 첫 화면(안내판) 새 소식 ── 선생님 2026-12-01 「최근」 은 둘 다 — 지난번에 본 뒤(prev: 이 기기에서 지난번에 연 때)와 최근 7일.
@@ -3108,37 +3125,65 @@ const titleHtml = a => {
   return esc(a.title) + (dup && a.short ? ` <span class="d">[${esc(a.short)}]</span>` : '');
 };
 const roundTxt = a => (a.rounds || []).length ? a.rounds.join('·') + '차' : '';
-// 이 선생님이 본 활동 — 브라우저에 기억한다(기기마다 따로). 지금 목록에 없는 것은 덜어 낸다.
+// 이 선생님이 열어 본 것 — 브라우저에 기억한다(기기마다 따로). 활동을 연 것: 「id」(본 판 upd) · 「id@at」(본 때),
+// 학생 화면을 연 것: 「@학년-반-번호」(명단의 표시) · 「활동id@학년-반-번호」(그 줄의 표시) — 둘 다 본 때. 지금 목록에 없는 활동은 덜어 낸다.
 const SEEN_KEY = 'sgbSeen';
 let REL = null;                               // 배포 기준(saenggibu/rel) — { from, at, by }. 없으면 null
-let SEEN = (() => { try { return JSON.parse(localStorage.getItem(SEEN_KEY) || '{}') || {}; } catch (e) { return {}; } })();
-// 「본 것」 은 본 날의 다음 날부터 친다(sgbSeenAt) — 그래서 본 때를 함께 남긴다. 활동은 그 판(upd)을 처음 본 때(「id@at」)
+const seenRead = () => { try { return JSON.parse(localStorage.getItem(SEEN_KEY) || '{}') || {}; } catch (e) { return {}; } };
+let SEEN = seenRead();
+// 다른 창(종합검색 안 · 새 창)에서 그 사이 남긴 것과 합쳐서 저장한다 — 이 창의 옛 기억으로 덮으면 그쪽에서 열어 본 학생이 다시 「아직 안 봄」 이 된다
+function seenPut(put){
+  if (!Object.keys(put).length) return;
+  SEEN = { ...SEEN, ...seenRead(), ...put };
+  if (META){
+    const ids = new Set([...(META.activities || []), ...(META.schedules || [])].map(x => x.id));
+    for (const k of Object.keys(SEEN)) if (!k.startsWith('@') && !ids.has(k.split('@')[0])) delete SEEN[k];
+  }
+  try { localStorage.setItem(SEEN_KEY, JSON.stringify(SEEN)); } catch (e) {}
+}
+window.addEventListener('storage', e => { if (e.key !== SEEN_KEY) return; SEEN = { ...SEEN, ...seenRead() }; marksRedraw(); });
+// 자기 반 — 담임은 챙겨서 나이스에 옮겨야 하니 열어 볼 때까지 남긴다(sgbMark). 관리자는 담임인 반이 없으면 「그 밖」.
+// 활동은 자기 반 학생이 든 것, 창체 일정은 자기 학년 것
+const ownStu = key => { const [g, c] = String(key).split('-'); return !!ROLE.home && ROLE.home === `${+g}-${+c}`; };
+const ownAct = a => !!ROLE.home && (a.byClass ? a.byClass[ROLE.home] > 0 : String(a.grade || '') === ROLE.home.split('-')[0]);
+// 이미 본 것(회색 점 · 없음)의 본 때는 덮어쓰지 않는다 — 덮으면 어제까지 본 것이 「오늘 본 것」 이 되어 꺼진 점이 되살아난다
+const isUnseen = f => !!f && f !== 'seen';
+// 본 때는 지금. 올린 기기의 시계가 조금 빨라 소식이 앞날로 적혀 있으면 그때로(안 그러면 방금 열어 봤는데도 「아직 안 봄」 으로 남는다)
+const seenStamp = v => { const now = Date.now(); return new Date(v > now && v < now + 864e5 ? v : now).toISOString(); };
+// 활동을 연 것 — 활동별 목록에서 직접 눌러 열었을 때 · 창체 일정. 학생 화면을 연 것은 활동을 연 것으로 치지 않는다(그 학생만 본 것 — 선생님 2026-12-23)
 function markSeen(list){
-  let dirty = false;
-  const now = new Date().toISOString();
-  for (const a of list) if (a?.upd && SEEN[a.id] !== a.upd){ SEEN[a.id] = a.upd; SEEN[`${a.id}@at`] = now; dirty = true; }
-  if (!dirty) return;
-  const ids = new Set([...(META?.activities || []), ...(META?.schedules || [])].map(x => x.id));
-  for (const k of Object.keys(SEEN)) if (!k.startsWith('@') && !ids.has(k.split('@')[0])) delete SEEN[k];   // 「@학년-반-번호」 = 학생 화면을 연 때(명단 칩)
-  try { localStorage.setItem(SEEN_KEY, JSON.stringify(SEEN)); } catch (e) {}
+  const put = {};
+  for (const a of list){
+    if (!a?.upd || (SEEN[a.id] === a.upd && !isUnseen(sgbFresh(a, SEEN, Date.now(), REL, ownAct(a))))) continue;
+    put[a.id] = a.upd; put[`${a.id}@at`] = seenStamp((sgbActNews(a, REL) || [])[1] || 0);
+  }
+  seenPut(put);
 }
-// 학생 화면에서 본 줄 — 「활동id@학년-반-번호」 에 본 때(학생별 NEW · 수정 꼬리표가 7일 뒤에 빠지는 기준)
-// 학생 화면을 연 때 — 「@학년-반-번호」. 명단의 NEW · 수정 칩이 「확인할 때까지」 의 기준으로 본다
-// 둘 다 칩이 떠 있을 때만 남긴다 — 이미 꺼진(어제까지 본) 것을 다시 열 때마다 본 때를 오늘로 덮어쓰면 「오늘 본 것」 이 되어 칩이 되살아난다
-function markSeenStu(key, chip){
-  if (!chip) return;
-  SEEN['@' + key] = new Date().toISOString();
-  try { localStorage.setItem(SEEN_KEY, JSON.stringify(SEEN)); } catch (e) {}
+// 학생 화면을 연 것 — 명단의 표시(그 학생)와 줄마다의 표시를 함께
+function markSeenStu(items, key){
+  const now = Date.now(), put = {};
+  for (const it of items || []){
+    const n = sgbRowNews(actById(it.a), it, REL);
+    if (n && isUnseen(sgbFreshRow(actById(it.a), it, key, SEEN, now, REL, ownStu(key)))) put[`${it.a}@${key}`] = seenStamp(n[1]);
+  }
+  if (isUnseen(stuChipOf(items, key)))
+    put['@' + key] = seenStamp(Math.max(0, ...sgbStuNews(items, actById, REL).map(n => n[1]).filter(v => v < now + 864e5)));
+  seenPut(put);
 }
-function markSeenRows(items, key){
-  const now = new Date().toISOString();
-  let dirty = false;
-  for (const it of items) if (freshRowOf(actById(it.a), it, key)){ SEEN[`${it.a}@${key}`] = now; dirty = true; }   // 이번 배포에서 고른 활동은 줄에 u 가 없어도 칩이 뜬다
-  if (!dirty) return;
-  try { localStorage.setItem(SEEN_KEY, JSON.stringify(SEEN)); } catch (e) {}
+// 떠 있는 명단 · 활동 목록의 표시만 다시(다른 창에서 열어 봤을 때) — 화면은 그대로 둔다
+function marksRedraw(){
+  document.querySelectorAll('#stus .stu').forEach(b => { const k = `${b.dataset.k}-${b.dataset.n}`;
+    if (stuCache.has(k)) stuChipSet(b.dataset.k, b.dataset.n, stuChipOf(stuCache.get(k)?.items, k)); });
+  document.querySelectorAll('#acts .act').forEach(b => actChipSet(b.dataset.id));
 }
-// 학생별 「수정」 — 그 학생 줄이 바뀌었을 때만(활동의 다른 학생 줄이 바뀐 것으로는 안 뜬다)
-const freshRowOf = (a, it, key) => { const f = sgbFreshRow(a, it, key, SEEN, Date.now(), REL); return f === 'new' && !freshNewOn() ? '' : f; };
+// 목록(명단 · 활동별)의 표시 — 글자 칩(NEW · 수정) · 빨간 점(1주일이 지났는데 아직 안 봄) · 회색 점(열어 봤음)
+const markHtml = (f, tip) => !f ? '' : f === 'dot' || f === 'seen'
+  ? `<span class="fresh ${f}" role="img" aria-label="${esc(tip)}" title="${esc(tip)}"></span>`
+  : `<span class="fresh ${f}" title="${esc(tip)}">${f === 'new' ? 'NEW' : '수정'}</span>`;
+// 학생 화면 안의 꼬리표 — 어느 기록이 새것인지 알려 주는 것이라 점이 아니라 늘 글자로, 명단에 표시가 남아 있는 동안만.
+// 학생별 「수정」 은 그 학생 줄이 바뀌었을 때만(활동의 다른 학생 줄이 바뀐 것으로는 안 뜬다)
+const freshRowOf = (a, it, key) => { const n = sgbRowNews(a, it, REL);
+  return n && (n[0] !== 'new' || freshNewOn()) && sgbFreshRow(a, it, key, SEEN, Date.now(), REL, ownStu(key)) ? n[0] : ''; };
 const freshRowHtml = (a, it, key) => { const f = freshRowOf(a, it, key);
   return f ? `<span class="fresh ${f}" title="${f === 'new' ? '새로 올라옴' : '이 학생 내용이 바뀜'}">${f === 'new' ? 'NEW' : '수정'}</span>` : ''; };
 // 「추가」 꼬리표는 당분간 감춘다(선생님 2026-10-30 「보조자료 업로드됐을 때 추가 생기는 거 — 당분간 안 보이게, 일단은」 — 처음 올리면 모든 활동이 새것이라
@@ -3146,9 +3191,14 @@ const freshRowHtml = (a, it, key) => { const f = freshRowOf(a, it, key);
 const SGB_FRESH_NEW = false;
 // 배포 기준을 정했으면(REL) 처음 올라온 활동도 「NEW」 — 기준 앞의 옛 활동은 꼬리표가 없어 온통 빨개지지 않는다
 const freshNewOn = () => SGB_FRESH_NEW || !!REL;
-const freshOf = a => { const f = sgbFresh(a, SEEN, Date.now(), REL); return f === 'new' && !freshNewOn() ? '' : f; };
-const freshHtml = a => { const f = freshOf(a);
-  return f ? `<span class="fresh ${f}" title="${f === 'new' ? '새로 올라옴' : '내용이 바뀜'} · ${fmtAt(a.upd)}">${f === 'new' ? 'NEW' : '수정'}</span>` : ''; };
+const freshOf = a => { const n = sgbActNews(a, REL);
+  return n && (n[0] !== 'new' || freshNewOn()) ? sgbFresh(a, SEEN, Date.now(), REL, ownAct(a)) : ''; };
+// 연 활동 · 창체 일정의 제목 옆 — 글자로(목록에 표시가 남아 있는 동안만)
+const freshHtml = a => { const f = freshOf(a) && sgbActNews(a, REL)[0];
+  return f ? markHtml(f, `${f === 'new' ? '새로 올라옴' : '내용이 바뀜'} · ${fmtAt(a.upd)}`) : ''; };
+// 활동별 목록의 표시
+const freshMark = a => { const f = freshOf(a);
+  return markHtml(f, `${{ new: '새로 올라옴', mod: '내용이 바뀜', dot: '올라온 지 1주일이 지남 · 아직 열어 보지 않은 활동', seen: '열어 본 활동' }[f]} · ${fmtAt(a.upd)}`); };
 const fmtAt = iso => { try { const d = new Date(iso); return `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`; } catch (e) { return ''; } };
 // 활동의 날짜(선생님 2026-11-30 「언제 올라왔는지 언제 수정됐는지」) — since = 처음 올린 때, upd = 마지막으로 내용이 바뀐 때
 // (sgbStamp: 같은 파일을 다시 올려도 내용이 같으면 upd 는 그대로). 날짜 없는 옛 기록은 표시 없이 목록 맨 뒤로.
@@ -3356,10 +3406,10 @@ function movedSet(){
   return m;
 }
 const movedOf = r => movedSet().get(`${r.g}-${r.c}-${r.n}|${String(r.nm || '').replace(/\s+/g, '')}`);
-const freshChip = f => f ? `<span class="fresh ${f}" title="최근 7일 안에 ${f === 'new' ? '새로 올라온 활동이 있습니다' : '내용이 바뀐 자료가 있습니다'}">${f === 'new' ? 'NEW' : '수정'}</span>` : '';
-// 반 칩 — 그 반 학생 가운데 NEW 가 하나라도 있으면 NEW, 아니면 수정
-const stuChipOf = (items, key) => sgbStuChip(items, actById, SEEN['@' + key], REL);
-const rosterChip = (r, k) => sgbRosterChip(r, `${k}-${r.n}`, SEEN[`@${k}-${r.n}`], REL);
+const freshChip = f => markHtml(f, { new: '새로 올라온 자료가 있습니다 — 아직 열어 보지 않은 학생', mod: '내용이 바뀐 자료가 있습니다 — 아직 열어 보지 않은 학생',
+  dot: '올라온 지 1주일이 지난 자료가 있습니다 — 아직 열어 보지 않은 학생', seen: '열어 본 학생' }[f]);
+const stuChipOf = (items, key) => sgbStuChip(items, actById, SEEN['@' + key], REL, Date.now(), ownStu(key));
+const rosterChip = (r, k) => sgbRosterChip(r, `${k}-${r.n}`, SEEN[`@${k}-${r.n}`], REL, Date.now(), ownStu(k));
 // 명단 칩 — 먼저 명단에 적힌 값(nw · md · 이번 배포 학생 표)으로 바로 그리고, 그 반 학생 문서를 한 번 읽어 정확히 다시 그린다
 // (선생님 2026-12-02 「읽어도 돼, 기능이 들어가는 게 중요」 — 예전에 올린 자료는 명단에 nw · md 가 없다). 읽은 학생은 다시 안 읽는다
 async function stuChipsLoad(list){
@@ -3602,10 +3652,8 @@ async function renderStuOut(){
   };
   if ($('sActs')) $('sActs').onclick = goAct;
   miniWire(out, goAct);
-  markSeen([...new Set(items.map(it => it.a))].map(actById));   // 꼬리표는 그린 뒤에 — 본 날에는 그대로 보이고 다음 날부터 빠진다
-  markSeenRows(items, key);
-  markSeenStu(key, stuChipOf(items, key));
-  stuChipSet(`${st.g}-${st.c}`, st.n, stuChipOf(items, key));   // 학생 문서를 읽었으니 명단 칩을 정확히 다시(열어 본 날에는 그대로, 다음 날부터 빠진다)
+  markSeenStu(items, key);                                      // 그린 뒤에 — 이번에 연 화면에는 어느 기록이 새것인지(NEW · 수정) 글자가 보인다
+  stuChipSet(`${st.g}-${st.c}`, st.n, stuChipOf(items, key));   // 명단의 표시를 다시 — 열어 봤으니 회색 점(담임이 아닌데 1주일이 지난 것이면 없음)
   // 사진 — 작은 것(반 문서)을 먼저, 고화질(워커)이 오면 바꿔 끼운다. 누르면 크게
   (async () => {
     const g = parseInt(st.g, 10), c = parseInt(st.c, 10), n = parseInt(st.n, 10);
@@ -3715,10 +3763,20 @@ function actListHtml(){
     const k = groupKey(x);
     if (area && k !== last){ html += `<div class="acts-grp">${tagHtml(x.tags)}</div>`; last = k; }
     html += `<button type="button" class="act${x.id === st.act ? ' on' : ''}" data-id="${x.id}">
-      <span class="t">${titleHtml(x)}${freshHtml(x)}<small>${area ? '' : tagHtml(x.tags)}${esc(x.dept)}${roundTxt(x) ? ' · ' + roundTxt(x) : ''}</small>${whenHtml(x)}</span><span class="n">${x.count}</span></button>`;
+      <span class="t">${titleHtml(x)}${freshMark(x)}<small>${area ? '' : tagHtml(x.tags)}${esc(x.dept)}${roundTxt(x) ? ' · ' + roundTxt(x) : ''}</small>${whenHtml(x)}</span><span class="n">${x.count}</span></button>`;
   }
   return html || `<div class="empty">${st.fresh ? (freshNewOn() ? '새로 올라오거나 바뀐 활동이 없습니다.' : '바뀐 활동이 없습니다.') : '맞는 활동이 없습니다.'}</div>`;
 }
+// 목록 한 줄의 표시만 다시 — 열어 봤으면 회색 점(목록을 다시 그리지 않아 차례 · 거르기 · 스크롤이 그대로다). 「NEW·수정만」 의 수도 맞춘다
+function actChipSet(id){
+  const b = [...document.querySelectorAll('#acts .act')].find(x => x.dataset.id === id), a = actById(id);
+  if (!b || !a) return;
+  b.querySelector('.fresh')?.remove();
+  b.querySelector('.t small').insertAdjacentHTML('beforebegin', freshMark(a));
+  const tg = $('freshTg');
+  if (tg) tg.textContent = freshTgTxt((META?.activities || []).filter(x => freshOf(x)).length);
+}
+const freshTgTxt = n => `${freshNewOn() ? 'NEW·수정만' : '수정만'} ${n}`;
 async function renderAct(){
   const body = $('body');
   const acts = META.activities || [];
@@ -3731,7 +3789,7 @@ async function renderAct(){
       <div class="acts-q"><input type="search" id="actQ" placeholder="활동·부서 찾기" value="${esc(st.q || '')}" aria-label="활동 찾기">
         <div class="acts-tools"><span class="acts-sort" id="actSort" role="group" aria-label="활동 차례">${[['', '최근 순'], ['area', '영역 순']].map(([v, t]) =>
           `<button type="button" data-s="${v}" class="${(st.asort || '') === v ? 'on' : ''}" aria-pressed="${(st.asort || '') === v}">${t}</button>`).join('')}</span>
-        ${nFresh ? `<button type="button" class="fresh-tg${st.fresh ? ' on' : ''}" id="freshTg" aria-pressed="${!!st.fresh}">${freshNewOn() ? 'NEW·수정만' : '수정만'} ${nFresh}</button>` : ''}
+        ${nFresh ? `<button type="button" class="fresh-tg${st.fresh ? ' on' : ''}" id="freshTg" aria-pressed="${!!st.fresh}">${freshTgTxt(nFresh)}</button>` : ''}
         ${ACT_ONLY ? `<button type="button" class="fresh-tg on" id="onlyTg" aria-pressed="true" title="눌러서 모든 활동 보기">안내판의 바뀐 활동 ${ACT_ONLY.size}개만 ✕</button>` : ''}</div></div>
       <div id="acts">${actListHtml()}</div></section>
     <section class="p-detail" id="actOut"></section>
@@ -3748,7 +3806,7 @@ async function renderAct(){
     st.act = b.dataset.id; st.ac = ''; st.ag = ''; save();
     document.querySelectorAll('#acts .act').forEach(x => x.classList.toggle('on', x === b));
     // 본 것으로 치는 건 목록에서 직접 눌러 열었을 때만 — 탭에 들어올 때 저절로 열리는 첫 활동은 아직 안 읽은 것
-    renderActOut().then(() => markSeen([actById(b.dataset.id)]));
+    renderActOut().then(() => { markSeen([actById(b.dataset.id)]); actChipSet(b.dataset.id); });
     if (matchMedia('(max-width:900px)').matches) $('actOut').scrollIntoView({ block: 'start' });
   };
   await renderActOut();
@@ -5659,7 +5717,8 @@ async function renderAdmin(){
         고친 값은 부서가 같은 파일을 다시 올려도 남습니다.</div>
       <div class="sec" id="relBox"><b>📣 이번 배포</b>
         <span class="d">— 아래 표의 「이번 배포」 칸에서 NEW · 수정을 고르고 「지금 배포로 알리기」 를 누르면, 고른 활동을 지금 배포한 것으로 보고
-          1주일 동안, 그리고 선생님마다 확인한 날까지 칩으로 알립니다(확인한 다음 날 꺼집니다). 지금 앞에 바뀐 다른 것은 알리지 않고, 앞으로 올리는 것은 늘 알립니다.</span>
+          NEW · 수정으로 알립니다. 담임의 자기 반은 열어 볼 때까지, 그 밖의 선생님은 1주일 동안 뜨고 그 뒤 1주일은 빨간 점입니다(열어 본 학생은 회색 점).
+          지금 앞에 바뀐 다른 것은 알리지 않고, 앞으로 올리는 것은 늘 알립니다.</span>
         ${REL ? `<div class="d" id="relHelp"><b>평소에는 이대로 두면 됩니다.</b> 기준이 켜져 있는 동안 새로 올리거나 고친 것은 저절로 NEW · 수정이 붙습니다 — 올릴 때마다 누를 필요가 없습니다.
           「지금 배포로 알리기」 를 다시 누르면 기준이 지금으로 옮겨져, 그 사이에 올라온 것 가운데 고르지 않은 것은 알림이 꺼집니다. 「배포 기준 끄기」 를 누르면 새로 올라온 활동의 NEW 가 학생 화면 · 활동별에 뜨지 않습니다.</div>` : ''}
         <div class="row"><button type="button" class="btn" id="relGo">지금 배포로 알리기</button>
@@ -5692,7 +5751,7 @@ async function renderAdmin(){
         }
       } catch (e) { $('relGo').disabled = false; $('relGo').textContent = '지금 배포로 알리기'; toast('활동 자료를 읽지 못했습니다: ' + (e.message || e)); return; }
       const rel = { at: new Date().toISOString(), new: nw, mod: md, stu, by: me() };
-      try { await setDoc(doc(fbDb, 'saenggibu', 'rel'), rel); REL = rel; toast(`이번 배포로 알립니다 — NEW ${nw.length} · 수정 ${md.length}, 1주일 · 선생님마다 확인할 때까지`, 4000); renderAdmin(); render(); }
+      try { await setDoc(doc(fbDb, 'saenggibu', 'rel'), rel); REL = rel; toast(`이번 배포로 알립니다 — NEW ${nw.length} · 수정 ${md.length} (담임은 열어 볼 때까지, 그 밖의 선생님은 2주)`, 4000); renderAdmin(); render(); }
       catch (e) { toast('저장하지 못했습니다: ' + (e.message || e)); }
     };
     if ($('relOff')) $('relOff').onclick = async () => {
@@ -5908,9 +5967,10 @@ onAuthStateChanged(fbAuth, async user => {
   $('dlBtn').style.display = '';
   $('admBtn').style.display = isAdmin() ? '' : 'none';
   $('fixModeBtn').style.display = isAdmin() ? '' : 'none';
+  const roleP = EMBED ? loadRole() : null;       // 종합검색 안에서도 자기 반인지 알아야 표시(NEW · 수정)를 담임의 규칙으로 보인다 — 자료와 함께 읽는다
   try { await loadMeta(); }
   catch (e) { $('body').innerHTML = `<div class="empty err">불러오지 못했습니다: ${esc(e.message || e)}</div>`; return; }
-  if (EMBED) return renderEmbed();
+  if (EMBED){ await roleP; return renderEmbed(); }
   try { const b = await getDoc(doc(fbDb, 'students', 'main')); BOOK = b.exists() ? (b.data().students || []) : []; } catch (e) { BOOK = []; }
   try { const c = await getDoc(doc(fbDb, 'students', 'changed')); GONE = c.exists() ? (c.data().students || []) : []; } catch (e) { GONE = []; }
   await loadRole();                             // 담임·관리자면 학생별에 「✏️ 작성」
